@@ -1,0 +1,163 @@
+# リリース: テスト → Windows ビルド → GitHub Release を作ってビルド成果物を添付する。
+# 手順は docs/release.md。入口は 3 つ (どれでも同じ成果物が付いたリリースになる):
+#   1. workflow_dispatch に version を渡す (Claude から `gh api` で。タグとリリースはこのワークフローが作る)
+#   2. タグ v1.2.3 を push する (人が手元から)
+#   3. GitHub 上でリリースを公開する (Web UI や REST API。成果物は後からこのワークフローが添付する)
+# このワークフロー自身が作ったリリースでは 3 は発火しない (GITHUB_TOKEN によるイベントは無視される)。
+# release 関係のファイルを変えた PR では、公開以外を dry-run で通す。
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "リリースするバージョン (例: 0.2.0 / 0.2.0-rc.1。先頭の v は付けても付けなくてもよい)"
+        required: true
+        type: string
+      ref:
+        description: "リリースするブランチまたはコミット"
+        required: false
+        default: main
+        type: string
+  release:
+    types:
+      - published
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - electron-builder.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      publish: ${{ steps.v.outputs.publish }}
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - name: Resolve version
+        id: v
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            push)
+              tag="$REF_NAME"; version="${tag#v}"; publish=true ;;
+            release)
+              tag="$RELEASE_TAG"; version="${tag#v}"; publish=true ;;
+            workflow_dispatch)
+              version="${INPUT_VERSION#v}"; tag="v$version"; publish=true
+              # 既存タグへの上書きはしない (やり直すならタグとリリースを消してから)
+              if gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+                echo "::error::タグ $tag は既に存在します"; exit 1
+              fi ;;
+            *)
+              version="0.0.0-pr.$PR_NUMBER"; tag=""; publish=false ;;
+          esac
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::バージョン '$version' が x.y.z (-pre) の形式ではありません"; exit 1
+          fi
+          prerelease=false
+          [[ "$version" == *-* ]] && prerelease=true
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "prerelease=$prerelease"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+          echo "version=$version tag=$tag prerelease=$prerelease publish=$publish"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || '' }}
+
+      - name: Resolve commit
+        id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - run: npm test
+      - run: npm run build
+
+  build:
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+      - run: npm ci
+      # バージョンの正はタグ。package.json (リポジトリ上は 0.0.0-dev) にここで書き込む
+      - run: npm pkg set "version=${{ needs.prepare.outputs.version }}"
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ needs.prepare.outputs.version }}
+          path: |
+            release/*.exe
+            release/*.zip
+          retention-days: 30
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ needs.prepare.outputs.version }}
+          path: assets
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          ls -la assets
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # 公開済みのリリース (入口 3) や再実行時は、成果物だけ添付 / 差し替える
+            gh release upload "$TAG" assets/* --clobber
+          else
+            args=()
+            [[ "$PRERELEASE" == "true" ]] && args+=(--prerelease)
+            gh release create "$TAG" assets/* \
+              --target "$SHA" \
+              --title "$TAG" \
+              --notes "Windows 用: \`wing-routing-monitor-*-portable.exe\` (そのまま起動) か \`wing-routing-monitor-*-win-x64.zip\` (展開して \`WING Routing Monitor.exe\` を起動)。" \
+              --generate-notes \
+              "${args[@]}"
+          fi
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[].name)'
