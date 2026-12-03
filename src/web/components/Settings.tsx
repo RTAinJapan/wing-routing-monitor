@@ -343,7 +343,7 @@ function ListEditor<T extends ListItem>({
 	};
 	const remove = (i: number) => onChange(items.filter((_, k) => k !== i));
 	const add = (kind: T["kind"], index: number, group: string) =>
-		({id: newId(idPrefix), kind, index, label: "", group} as T);
+		({id: newId(idPrefix), kind, index, label: "", group}) as T;
 
 	const addOne = () => {
 		const last = items[items.length - 1];

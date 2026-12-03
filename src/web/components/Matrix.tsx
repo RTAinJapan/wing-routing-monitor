@@ -132,7 +132,7 @@ const ColumnHeader = memo(function ColumnHeader({
 				</div>
 				<VMeter
 					meterKey={stripKey(def.kind, def.index)}
-					faderDb={strip ? strip.effFader ?? strip.fader : null}
+					faderDb={strip ? (strip.effFader ?? strip.fader) : null}
 				/>
 				<div className='col-foot'>
 					<span className='fader-db'>{faderText(strip)}</span>
@@ -276,7 +276,7 @@ const Cell = memo(function Cell({
 				: Math.min(
 						1,
 						0.35 + (0.65 * (db - threshold)) / Math.max(1, -threshold),
-				  );
+					);
 		const bar = meterPos(db);
 		const l = last.current;
 		if (Math.abs(l.flow - flow) > 0.01) {

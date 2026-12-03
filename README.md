@@ -3,7 +3,7 @@
 BEHRINGER WING の **出力先 (縦) × 入力チャンネル (横)** のセンド状況を 1 画面で見渡すための Windows 用デスクトップアプリ。
 「意図していないチャンネルの音が誰かのモニターに入っている」を目視で素早く見つけるためのもの。
 
-- nodecg (rtainjapan-layouts 本体) とは独立して動く。ビルドも依存関係も別
+- 配信レイアウト ([rtainjapan-layouts](https://github.com/RTAinJapan/rtainjapan-layouts), nodecg) とは独立して動く。同時に使ってもよい
 - **WING へは読み取りのみ**。設定を書き換える通信は一切しない
 
 ## 画面の見方
@@ -27,9 +27,10 @@ BEHRINGER WING の **出力先 (縦) × 入力チャンネル (横)** のセン�
 
 ## 使い方 (Windows)
 
-1. `release/` の zip を展開して `WING Routing Monitor.exe` を起動 (または portable 版 exe を起動)
-2. 初回は設定画面が開くので、WING の IP アドレスを入れる (「LAN から探す」で検索も可)
-3. 「出力先 (縦)」「入力 (横)」タブで、実際の卓に合わせて並びを編集して保存
+1. GitHub Actions の CI 実行結果 (Artifacts の `windows-package`) から zip か portable 版 exe を入手する。手元でビルドする場合は `npm run dist` で `release/` に出力される
+2. zip を展開して `WING Routing Monitor.exe` を起動 (または portable 版 exe を起動)
+3. 初回は設定画面が開くので、WING の IP アドレスを入れる (「LAN から探す」で検索も可)
+4. 「出力先 (縦)」「入力 (横)」タブで、実際の卓に合わせて並びを編集して保存
 
 設定は `%APPDATA%\wing-routing-monitor\config.json` に保存される (メニュー「設定ファイル → 保存場所を開く」)。
 JSON タブからレイアウトの書き出し / 読み込みもできるので、イベントごとのレイアウトをファイルで共有できる。
@@ -61,7 +62,6 @@ JSON タブからレイアウトの書き出し / 読み込みもできるので
 Node.js 22 以降。Linux / macOS でも開発・動作確認はできる (WING シミュレータ付き)。
 
 ```sh
-cd wing-routing-monitor
 npm install
 
 # WING 実機が無いとき: シミュレータを起動 (127.0.0.1 の 2223/udp, 2222/tcp)
@@ -71,7 +71,8 @@ npm run sim
 #   設定は ./dev.config.json に保存される。接続先に 127.0.0.1 を入れるとシミュレータに繋がる
 npm run dev
 
-npm test          # 型チェック + ユニットテスト
+npm test          # 型チェック + ユニットテスト + フォーマット確認
+npm run format    # Prettier で整形
 npm start         # ビルドして Electron で起動
 npm run dist      # Windows 用パッケージ (release/ に portable exe と zip)
 npm run serve     # Electron を使わず Node だけで起動 (ブラウザで http://127.0.0.1:17880/)
@@ -113,7 +114,7 @@ test/        ユニットテスト (仕様書の通信例をそのままテス�
 
 ### 実機で未確認の点
 
-nodecg 側 (`src/extension/wing.ts`) で実機確認済みなのは「メーター要求の手順」と「`$mute` / `$fdr` の読み出し」まで。
+nodecg 側 ([rtainjapan-layouts の `src/extension/wing.ts`](https://github.com/RTAinJapan/rtainjapan-layouts/blob/master/src/extension/wing.ts)) で実機確認済みなのは「メーター要求の手順」と「`$mute` / `$fdr` の読み出し」まで。
 以下は仕様書ベースで、実機ではまだ確認していない。
 
 - `/ch/N ,s *` ノードダンプの形式 (シミュレータとユニットテストは仕様書の例どおりに作ってある)

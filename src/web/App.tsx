@@ -23,14 +23,14 @@ const Chip = ({
 		state === "ok" || state === "server-ok"
 			? "chip-ok"
 			: state === "waiting" || state === "server-ng"
-			? "chip-ng"
-			: "chip-off";
+				? "chip-ng"
+				: "chip-off";
 	const text =
 		state === "server-ok"
 			? "OK"
 			: state === "server-ng"
-			? "切断"
-			: LINK_TEXT[state];
+				? "切断"
+				: LINK_TEXT[state];
 	return (
 		<span className={`chip ${cls}`} title={title}>
 			<span className='chip-dot' />

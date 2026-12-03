@@ -18,7 +18,7 @@ import type {StripKind} from "../src/shared/types";
 const args = process.argv.slice(2);
 const opt = (name: string, def: string) => {
 	const i = args.indexOf(`--${name}`);
-	return i >= 0 ? args[i + 1] ?? def : def;
+	return i >= 0 ? (args[i + 1] ?? def) : def;
 };
 const HOST = opt("host", "127.0.0.1");
 const OSC_PORT = Number(opt("osc-port", "2223"));
@@ -168,7 +168,7 @@ const sendFields = (s: Send, src: StripKind) =>
 	src === "ch" || src === "aux"
 		? `on=${s.on},lvl=${fmtDb(s.lvl)},pon=${s.pon ?? 0},mode=${
 				s.mode ?? "PRE"
-		  },plink=0,pan=0`
+			},plink=0,pan=0`
 		: `on=${s.on},lvl=${fmtDb(s.lvl)},pre=${s.pre ?? 0}`;
 
 const dumpOf = (s: Strip): string => {

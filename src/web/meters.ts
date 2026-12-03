@@ -74,5 +74,5 @@ export const meterColor = (db: number): string =>
 	db >= -3
 		? "var(--meter-hot)"
 		: db >= -12
-		? "var(--meter-warm)"
-		: "var(--meter-ok)";
+			? "var(--meter-warm)"
+			: "var(--meter-ok)";
