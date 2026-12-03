@@ -10,6 +10,8 @@ win:
   target:
     - portable
     - zip
+  # GitHub Release のアセット名はスペースが "." に置き換わるので ASCII だけにする
+  artifactName: "wing-routing-monitor-${version}-win-${arch}.${ext}"
 portable:
-  artifactName: "${productName}-${version}-portable.exe"
+  artifactName: "wing-routing-monitor-${version}-portable.${ext}"
 publish: null

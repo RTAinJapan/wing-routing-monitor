@@ -106,6 +106,7 @@ export const App = () => {
 	const config = useAppState((s) => s.config);
 	const strips = useAppState((s) => s.strips);
 	const status = useAppState((s) => s.status);
+	const version = useAppState((s) => s.version);
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [now, setNow] = useState(Date.now());
 
@@ -123,7 +124,10 @@ export const App = () => {
 	return (
 		<div className='app'>
 			<header className='topbar'>
-				<h1>WING Routing Monitor</h1>
+				<h1>
+					WING Routing Monitor
+					{version && <span className='app-version'>v{version}</span>}
+				</h1>
 				<StatusBar status={status} now={now} />
 				<div className='topbar-spacer' />
 				<span

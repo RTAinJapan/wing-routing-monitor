@@ -27,7 +27,7 @@ BEHRINGER WING の **出力先 (縦) × 入力チャンネル (横)** のセン�
 
 ## 使い方 (Windows)
 
-1. GitHub Actions の CI 実行結果 (Artifacts の `windows-package`) から zip か portable 版 exe を入手する。手元でビルドする場合は `npm run dist` で `release/` に出力される
+1. [Releases](https://github.com/RTAinJapan/wing-routing-monitor/releases) から `wing-routing-monitor-X.Y.Z-portable.exe` (1 ファイル版) か `wing-routing-monitor-X.Y.Z-win-x64.zip` を入手する。手元でビルドする場合は `npm run dist` で `release/` に出力される
 2. zip を展開して `WING Routing Monitor.exe` を起動 (または portable 版 exe を起動)
 3. 初回は設定画面が開くので、WING の IP アドレスを入れる (「LAN から探す」で検索も可)
 4. 「出力先 (縦)」「入力 (横)」タブで、実際の卓に合わせて並びを編集して保存
@@ -63,6 +63,7 @@ JSON タブからレイアウトの書き出し / 読み込みもできるので
 
 - [docs/wing-protocol.md](docs/wing-protocol.md): WING の通信仕様のまとめ (OSC / ノードダンプ / メーター / 落とし穴、実機確認状況つき)
 - [docs/design.md](docs/design.md): 設計判断・データの流れ・変更の入口・検証方法
+- [docs/release.md](docs/release.md): リリース手順 (タグを付けると Windows 版をビルドしてリリースに添付する)
 
 Node.js 22 以降。Linux / macOS でも開発・動作確認はできる (WING シミュレータ付き)。
 

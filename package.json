@@ -1,6 +1,6 @@
 {
 	"name": "wing-routing-monitor",
-	"version": "0.1.0",
+	"version": "0.0.0-dev",
 	"private": true,
 	"description": "BEHRINGER WING の出力先×入力チャンネルのセンド状況を一覧表示するモニター (読み取り専用)",
 	"repository": {

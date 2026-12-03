@@ -34,7 +34,21 @@ export type RunningServer = {
 	close: () => Promise<void>;
 };
 
-const VERSION = "0.1.0";
+/**
+ * アプリのバージョン。リリース時に CI がタグ (v1.2.3) から package.json に書き込む。
+ * 開発中は "0.0.0-dev"。dist/node/server/server.js から見て 3 階層上が package.json
+ * (パッケージ後も app.asar 直下に同じ配置で入る)。
+ */
+const VERSION = (() => {
+	try {
+		const pkg = JSON.parse(
+			fs.readFileSync(path.join(__dirname, "../../../package.json"), "utf8"),
+		) as {version?: string};
+		return pkg.version ?? "unknown";
+	} catch {
+		return "unknown";
+	}
+})();
 
 const MIME: Record<string, string> = {
 	".html": "text/html; charset=utf-8",
