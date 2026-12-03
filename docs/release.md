@@ -76,8 +76,10 @@ gh api -X POST "repos/$REPO/releases" \
 ## 前提
 
 - ワークフローは既定ブランチ (`main`) にあること (`workflow_dispatch` は既定ブランチのワークフローしか呼べない)
-- リポジトリ (または Organization) の Actions 設定で、ワークフローに `contents: write` を許可していること
-  (Settings → Actions → General → Workflow permissions。ワークフロー側で `permissions: contents: write` を宣言している)
+- リポジトリ設定の変更は不要。Settings → Actions → General → Workflow permissions は既定の
+  「Read repository contents and packages permissions」のままでよい。この設定は `permissions` を書いていない
+  ワークフローの既定値で、`release.yml` は `permissions: contents: write` を明示しているので、リリース作成に必要な権限はワークフロー側で得られる
+  (同じ画面の「Allow GitHub Actions to create and approve pull requests」もリリースには不要)
 - コード署名はしていない。初回起動時に Windows SmartScreen の警告が出たら「詳細情報 → 実行」で起動する
 
 ## リリースの仕組みを変更したとき
