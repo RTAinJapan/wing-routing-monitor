@@ -1,0 +1,105 @@
+# 設計メモ
+
+wing-routing-monitor の設計判断と、手を入れるときの勘所。プロトコルそのものは [wing-protocol.md](wing-protocol.md)。
+
+## 目的と前提
+
+- 用途: 「意図していない入力の音が誰か (走者モニター・会場 PA・配信) に入っていないか」を目視で確認する
+- 縦 = 出力先 (BUS / MAIN / MATRIX)、横 = 入力 (CH / AUX / BUS / MAIN)。セル = センド状況 + 今流れているか
+- **WING へは書き込まない** (読み取り専用)。本番卓を触るので、書き込み機能を足すなら別途合意を取ること
+- Windows で使う前提だが、開発・検証は Linux / macOS でもできるようにしてある
+- リアルタイム性は不要 (ユーザー判断)。設定値は数秒遅れてよい。メーターだけは滑らかに動かす
+
+## 全体構成
+
+```
+┌──────────── Electron (src/electron/main.ts) ────────────┐
+│  BrowserWindow ── http://127.0.0.1:17880/ を開くだけ     │
+│                                                          │
+│  ┌──── Node: src/server/server.ts ────┐                  │
+│  │ HTTP: dist/web を配信               │◀── WebSocket ──▶ 画面 (src/web, React)
+│  │ WS  : 状態を配信 / 設定を受け取る    │                  │
+│  │ ConfigStore: config.json            │                  │
+│  │ WingClient (src/wing/client.ts) ────┼── OSC UDP 2223 ─▶ WING
+│  │                                     │── TCP 2222 ─────▶ (メーター要求)
+│  │                                     │◀─ UDP 14136 ──── (メーター)
+│  └─────────────────────────────────────┘                  │
+└──────────────────────────────────────────────────────────┘
+```
+
+- Electron は「Node サーバを起動してその URL をウィンドウで開く」だけ。WING との通信はすべて Node 側
+  - 理由: 同じ画面をブラウザでも開ける (LAN 公開で別端末から閲覧、CI / Linux で Playwright 検証)、IPC を書かずに済む
+- `npm run serve` / `npm run dev` は Electron なしで同じサーバを動かす
+- 単一インスタンス (`requestSingleInstanceLock`)。メーター受信ポートを二重に開かないため
+
+## データの流れ
+
+1. `WingClient` が監視対象 = 行と列に出てくるストリップの集合 (`collectTargets`) を決める
+2. OSC ポーリング
+   - 低速 (`pollIntervalMs`, 既定 3 秒): `/<kind>/<n> ,s "*"` ノードダンプ + ch/aux の `$name` `$col` + `/?`
+   - 高速 (`fastPollIntervalMs`, 既定 1 秒): `$mute` `$fdr`
+   - 送信は `enqueue()` で重複を除いてキューに積み、`pump()` が 2ms ごとに 8 パケットずつ送る
+   - 任意で `/*S` イベント購読 (既定 OFF。他アプリと奪い合うため)
+3. 受信した値は `StripRecord.params` (ストリップ以下の相対パス → 文字列) に入れる。画面へは `send/…` `main/…` だけ送る
+4. 変化したストリップだけを 50ms ごとにまとめて `strips` イベント → WebSocket で全画面へ
+5. メーターは TCP で要求し、UDP 受信を 33ms ごとにまとめて `meters` イベント → WebSocket
+6. 画面側
+   - `store.ts`: WebSocket の受信を `useSyncExternalStore` で React に渡す
+   - `meters.ts`: メーターは React の state に**載せない**。受信値を保持し、`requestAnimationFrame` で減衰 (30dB/s) を掛けて、`usePainter()` で登録した関数が DOM の style を直接書き換える
+   - `shared/routing.ts` の `resolveSend()` でセルの状態を、`estimateFlowDb()` で「今流れ込んでいる音量」を計算する
+
+## センドの解釈 (`src/shared/routing.ts`)
+
+- `sendPrefix()` が (入力種別, 出力先種別) → params のキー接頭辞を決める。経路が無い組み合わせは `null`
+- `active` = `on && lvl > -144`
+- 流入推定: `POST`/`GRP` はチャンネル出力メーター、`PRE` は入力メーターにセンドレベルを足す。入力がミュート中 (`$mute > 0`) なら pre always on 以外は流れない扱い
+- 出力先自身のミュート / フェーダーはセルには掛けず、行全体を暗くして表す
+
+## 設定 (`src/shared/config.ts`)
+
+- `normalizeConfig()` が外部から来た設定 (ファイル・画面・JSON インポート) を必ず通る。欠けた値は既定値、範囲外は丸め、不正な行・列は捨てる
+- 既定のレイアウトの ch 番号は rtainjapan-layouts の卓プリセット既定値 (A卓: 走者 1-4 / 解説 5-6 / ゲーム 25-28、B卓: 13-16 / 17-18 / 29-32) に合わせてある。出力先のバス番号は仮置き
+- 保存場所: Electron は `%APPDATA%\wing-routing-monitor\config.json`、`npm run serve` はカレントの `wing-routing-monitor.config.json`、`npm run dev` は `./dev.config.json`
+- 既定値を変えても、既存の config.json を持つ環境には反映されない (保存値が優先)
+
+## よくある変更の入口
+
+| やりたいこと                           | 触る場所                                                                                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 新しい出力先種別 (例: 物理出力) を足す | `shared/types.ts` (DestKind, STRIP_COUNT), `shared/routing.ts` (sendPrefix), `wing/native.ts` (METER_TYPE), `shared/config.ts` (検証) |
+| WING から読む値を増やす                | `wing/client.ts` (`pollSlow` / `pollFast` / `handleOsc`, 画面に送るなら `KEEP_PARAM`)                                                 |
+| セルの見た目                           | `web/components/Matrix.tsx` の `Cell`, `web/styles.css`                                                                               |
+| 光らせる条件                           | `shared/routing.ts` の `estimateFlowDb`, 表示設定の `signalThresholdDb`                                                               |
+| 実機と挙動が違った                     | まず [wing-protocol.md](wing-protocol.md) の ❓ / 📄 の項目を疑う                                                                     |
+
+## 検証方法
+
+### シミュレータ (`sim/wing-sim.ts`)
+
+実機なしで画面まで確認するための簡易 WING。対応範囲: ディスカバリ、`/?`、ノードダンプ、`$mute` `$fdr` `$name` `$col`、`/*S` 購読、メーター要求→UDP 送信。
+仕込んである状態: B卓走者2 マイク (ch14) → A卓走者2 モニター (bus2) の誤設定、ミュート中のチャンネル (ch4 は数秒ごとに切り替わる / ch31)、ミュートグループ (ch6)、ミュート中のバス (bus8)。
+
+```sh
+npm run sim                     # 127.0.0.1 の 2223/udp, 2222/tcp, 2222/udp
+npm run build
+node dist/node/server/cli.js --config /tmp/x.json --port 17881   # x.json の wing.address を 127.0.0.1 に
+```
+
+### 画面のスクリーンショット (Linux / クラウド環境)
+
+Playwright でブラウザから `http://127.0.0.1:17881/` を開いて撮る。数秒待つとメーターと値が入る。
+Electron 自体の起動確認は `xvfb-run` + Playwright の `_electron.launch({executablePath: "node_modules/electron/dist/electron", args: ["--no-sandbox", "."]})` で動いた。
+
+### Windows パッケージ
+
+`npx electron-builder --win zip --x64` は Linux でも成功する (portable exe は Wine が要る可能性がある)。CI では Windows ランナーで `npm run dist` している。
+
+### 実機で最初に確かめること
+
+1. 接続して OSC・メーターが「OK」になる (ならなければファイアウォールとメーター受信ポート)
+2. セルのセンド値が卓の表示と一致する (ノードダンプの形式)
+3. ch + bus + main を混ぜたメーター要求で、行見出し (bus/main) のメーターが動く
+4. チャンネルをミュートしたとき列見出しの出力メーターが落ちる (output = ポストミュートか)
+5. ミュートグループでミュートしたときの `$mute` の値 (1 か 2 か)
+
+確かめた結果は [wing-protocol.md](wing-protocol.md) の印 (✅ / 📄 / ❓) に反映する。

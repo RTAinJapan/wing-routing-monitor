@@ -59,6 +59,11 @@ JSON タブからレイアウトの書き出し / 読み込みもできるので
 
 ## 開発
 
+詳しい資料:
+
+- [docs/wing-protocol.md](docs/wing-protocol.md): WING の通信仕様のまとめ (OSC / ノードダンプ / メーター / 落とし穴、実機確認状況つき)
+- [docs/design.md](docs/design.md): 設計判断・データの流れ・変更の入口・検証方法
+
 Node.js 22 以降。Linux / macOS でも開発・動作確認はできる (WING シミュレータ付き)。
 
 ```sh
@@ -122,4 +127,4 @@ nodecg 側 ([rtainjapan-layouts の `src/extension/wing.ts`](https://github.com/
 - 複数種別 (ch + bus + main …) を 1 つのメーター要求にまとめられること (仕様書には「複数の type/index を並べられる」とある)
 - `$mute` の値 2 の意味 (現状は 0 以外をミュートとして扱っている)
 
-挙動が違った場合は、`src/wing/client.ts` (取得) と `src/shared/routing.ts` (解釈) を直す。
+挙動が違った場合は、`src/wing/client.ts` (取得) と `src/shared/routing.ts` (解釈) を直し、[docs/wing-protocol.md](docs/wing-protocol.md) の確認状況を更新する。実機で最初に確かめる手順は [docs/design.md](docs/design.md#実機で最初に確かめること)。
