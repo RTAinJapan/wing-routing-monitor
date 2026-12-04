@@ -171,4 +171,5 @@ export type ServerMessage =
 	| {type: "configError"; message: string};
 
 export type ClientMessage =
-	{type: "setConfig"; config: AppConfig} | {type: "discover"};
+	| {type: "setConfig"; config: AppConfig}
+	| {type: "discover"};

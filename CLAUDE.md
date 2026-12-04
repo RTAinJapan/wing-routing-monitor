@@ -14,8 +14,9 @@ BEHRINGER WING の「出力先 × 入力」のセンド状況を一覧表示す�
 
 ```sh
 npm install
-npm test            # 型チェック (tsc ×3) + ユニットテスト (node:test via tsx) + Prettier
-npm run format      # Prettier で整形 (タブ / ダブルクォート / JSX はシングルクォート)
+npm test            # oxfmt --check + oxlint + 型チェック (tsc ×3, TypeScript 7) + ユニットテスト (node:test via tsx)
+npm run format      # oxfmt で整形 (タブ / ダブルクォート / JSX はシングルクォート。設定は .oxfmtrc.json)
+npm run lint        # oxlint (設定は .oxlintrc.json)
 npm run build       # dist/node (tsc, CommonJS) + dist/web (vite)
 npm run sim         # 開発用 WING シミュレータ
 npm run dev         # 画面 http://localhost:5180/ + サーバ 17880 (設定は ./dev.config.json)

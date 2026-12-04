@@ -17,12 +17,14 @@
 		"dev:server": "tsx watch src/server/cli.ts --config ./dev.config.json",
 		"dev:web": "vite",
 		"dist": "npm run build && electron-builder --win",
-		"format": "prettier --write .",
+		"format": "oxfmt",
+		"lint": "oxlint",
 		"serve": "node dist/node/server/cli.js",
 		"sim": "tsx sim/wing-sim.ts",
 		"start": "npm run build && electron .",
 		"test": "run-s test:*",
-		"test:prettier": "prettier --check .",
+		"test:format": "oxfmt --check",
+		"test:lint": "oxlint --deny-warnings",
 		"test:types": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json && tsc -p tsconfig.json",
 		"test:unit": "tsx --test test/*.test.ts"
 	},
@@ -38,11 +40,12 @@
 		"electron": "^45.5.0",
 		"electron-builder": "^26.0.12",
 		"npm-run-all2": "^8.0.4",
-		"prettier": "^3.10.2",
+		"oxfmt": "^0.81.0",
+		"oxlint": "^1.96.0",
 		"react": "^19.1.0",
 		"react-dom": "^19.1.0",
 		"tsx": "^4.20.0",
-		"typescript": "~5.9.3",
+		"typescript": "^7.0.2",
 		"vite": "^8.0.16"
 	}
 }

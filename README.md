@@ -77,8 +77,9 @@ npm run sim
 #   設定は ./dev.config.json に保存される。接続先に 127.0.0.1 を入れるとシミュレータに繋がる
 npm run dev
 
-npm test          # 型チェック + ユニットテスト + フォーマット確認
-npm run format    # Prettier で整形
+npm test          # フォーマット確認 + lint + 型チェック + ユニットテスト
+npm run format    # oxfmt で整形
+npm run lint      # oxlint
 npm start         # ビルドして Electron で起動
 npm run dist      # Windows 用パッケージ (release/ に portable exe と zip)
 npm run serve     # Electron を使わず Node だけで起動 (ブラウザで http://127.0.0.1:17880/)

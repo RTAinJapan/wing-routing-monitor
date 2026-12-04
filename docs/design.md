@@ -74,6 +74,15 @@ wing-routing-monitor の設計判断と、手を入れるときの勘所。プ�
 
 ## 検証方法
 
+### 型チェック・lint・整形
+
+`npm test` で `oxfmt --check` → `oxlint` → `tsc` ×3 → ユニットテストの順に走る。どれもネイティブ実装なので数秒で終わる。
+
+- TypeScript は 7 (ネイティブ版)。`tsconfig.node.json` は `"module": "nodenext"` で CommonJS を出力する (TypeScript 7 で `moduleResolution: "node"` が廃止されたため。`package.json` に `"type"` が無いので出力は CommonJS のまま)
+- 画面の CSS import の型は `src/web/vite-env.d.ts` (`vite/client`) で解決する
+- oxlint は correctness カテゴリ + React の hooks ルール (`rules-of-hooks`, `exhaustive-deps`) を error にしている。React Compiler 前提のルール `react/refs` `react/purity` `react/set-state-in-effect` は切ってある (React Compiler は使っておらず、`usePainter` の最新 props を ref で持つ書き方などは意図したもの)
+- oxfmt の設定 (`.oxfmtrc.json`) は旧 Prettier 設定から `oxfmt --migrate=prettier` で移したもの。md / yml / css / html も整形対象
+
 ### シミュレータ (`sim/wing-sim.ts`)
 
 実機なしで画面まで確認するための簡易 WING。対応範囲: ディスカバリ、`/?`、ノードダンプ、`$mute` `$fdr` `$name` `$col`、`/*S` 購読、メーター要求→UDP 送信。
