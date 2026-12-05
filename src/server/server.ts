@@ -156,6 +156,19 @@ export const startServer = async (
 				} catch (err) {
 					send(ws, {type: "configError", message: (err as Error).message});
 				}
+			} else if (msg.type === "scanWing") {
+				client
+					.scanNames()
+					.then((found) => {
+						send(ws, {type: "scanResult", strips: found});
+						const named = found.filter((s) => s.name !== "").length;
+						log(
+							`WING から ${found.length} 本のストリップ名を読みました (名前あり ${named} 本)`,
+						);
+					})
+					.catch((err: Error) =>
+						send(ws, {type: "scanResult", strips: [], error: err.message}),
+					);
 			} else if (msg.type === "discover") {
 				discoverWing()
 					.then((consoles) => send(ws, {type: "discovery", consoles}))

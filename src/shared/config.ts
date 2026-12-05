@@ -11,24 +11,10 @@ let seq = 0;
 export const newId = (prefix: string) =>
 	`${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`;
 
-const col = (
-	kind: SourceKind,
-	index: number,
-	label: string,
-	group: string,
-): ColumnDef => ({id: `c-${kind}${index}`, kind, index, label, group});
-
-const row = (
-	kind: DestKind,
-	index: number,
-	label: string,
-	group: string,
-): RowDef => ({id: `r-${kind}${index}`, kind, index, label, group});
-
 /**
- * 初期レイアウト。ch 番号は nodecg 側 audio-config の卓プリセット既定値
- * (A卓: 走者 1-4 / 解説 5-6 / ゲーム 25-28, B卓: 13-16 / 17-18 / 29-32) に合わせてある。
- * 出力先 (会場PA / 配信 / 各走者モニター) のバス番号は仮置きなので、設定画面から実際の卓に合わせて直すこと。
+ * 初期設定。レイアウト (行・列) は空で始め、WING に繋いだあと
+ * 「WING から取り込む」で名前の付いたストリップを並べる (shared/layout-import.ts)。
+ * 表示名・グループは取り込んだあとに設定画面で付ける。
  */
 export const createDefaultConfig = (): AppConfig => ({
 	wing: {
@@ -42,41 +28,8 @@ export const createDefaultConfig = (): AppConfig => ({
 	},
 	server: {port: 17880, lanAccess: false},
 	display: {signalThresholdDb: -50, cellWidth: 68},
-	rows: [
-		row("main", 1, "会場PA", "全体"),
-		row("main", 2, "配信", "全体"),
-		row("bus", 1, "A卓 走者1", "A卓"),
-		row("bus", 2, "A卓 走者2", "A卓"),
-		row("bus", 3, "A卓 走者3", "A卓"),
-		row("bus", 4, "A卓 走者4", "A卓"),
-		row("bus", 5, "B卓 走者1", "B卓"),
-		row("bus", 6, "B卓 走者2", "B卓"),
-		row("bus", 7, "B卓 走者3", "B卓"),
-		row("bus", 8, "B卓 走者4", "B卓"),
-	],
-	columns: [
-		col("ch", 1, "A走者1 マイク", "A卓"),
-		col("ch", 2, "A走者2 マイク", "A卓"),
-		col("ch", 3, "A走者3 マイク", "A卓"),
-		col("ch", 4, "A走者4 マイク", "A卓"),
-		col("ch", 5, "A解説1 マイク", "A卓"),
-		col("ch", 6, "A解説2 マイク", "A卓"),
-		col("ch", 25, "Aゲーム1 LR", "A卓"),
-		col("ch", 26, "Aゲーム2 LR", "A卓"),
-		col("ch", 27, "Aゲーム3 LR", "A卓"),
-		col("ch", 28, "Aゲーム4 LR", "A卓"),
-		col("ch", 13, "B走者1 マイク", "B卓"),
-		col("ch", 14, "B走者2 マイク", "B卓"),
-		col("ch", 15, "B走者3 マイク", "B卓"),
-		col("ch", 16, "B走者4 マイク", "B卓"),
-		col("ch", 17, "B解説1 マイク", "B卓"),
-		col("ch", 18, "B解説2 マイク", "B卓"),
-		col("ch", 29, "Bゲーム1 LR", "B卓"),
-		col("ch", 30, "Bゲーム2 LR", "B卓"),
-		col("ch", 31, "Bゲーム3 LR", "B卓"),
-		col("ch", 32, "Bゲーム4 LR", "B卓"),
-		col("ch", 33, "観客席マイク", "その他"),
-	],
+	rows: [],
+	columns: [],
 });
 
 const SOURCE_KINDS: SourceKind[] = ["ch", "aux", "bus", "main"];

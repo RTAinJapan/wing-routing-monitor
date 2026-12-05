@@ -3,6 +3,7 @@ import type {
 	AppConfig,
 	ClientMessage,
 	DiscoveredConsole,
+	ScannedStrip,
 	ServerMessage,
 	StripState,
 	WingStatus,
@@ -50,6 +51,12 @@ export const useAppState = <T>(selector: (s: AppState) => T): T =>
 
 let ws: WebSocket | null = null;
 
+type ScanWaiter = {
+	resolve: (strips: ScannedStrip[]) => void;
+	reject: (err: Error) => void;
+};
+let scanWaiters: ScanWaiter[] = [];
+
 const handle = (msg: ServerMessage) => {
 	switch (msg.type) {
 		case "hello": {
@@ -89,6 +96,15 @@ const handle = (msg: ServerMessage) => {
 		case "configError":
 			setState({configError: msg.message});
 			break;
+		case "scanResult": {
+			const waiters = scanWaiters;
+			scanWaiters = [];
+			for (const w of waiters) {
+				if (msg.error) w.reject(new Error(msg.error));
+				else w.resolve(msg.strips);
+			}
+			break;
+		}
 	}
 };
 
@@ -106,6 +122,9 @@ export const connect = () => {
 	};
 	sock.onclose = () => {
 		if (ws === sock) ws = null;
+		const waiters = scanWaiters;
+		scanWaiters = [];
+		for (const w of waiters) w.reject(new Error("サーバとの接続が切れました"));
 		setState({connected: false});
 		setTimeout(connect, 1000);
 	};
@@ -122,3 +141,15 @@ export const discover = () => {
 	setState({discovery: {running: true, consoles: []}});
 	send({type: "discover"});
 };
+
+/** WING の全ストリップの名前を読む (レイアウトの取り込み用。WING へは書き込まない) */
+export const scanWing = (): Promise<ScannedStrip[]> =>
+	new Promise((resolve, reject) => {
+		if (ws?.readyState !== WebSocket.OPEN) {
+			reject(new Error("サーバに接続していません"));
+			return;
+		}
+		const first = scanWaiters.length === 0;
+		scanWaiters.push({resolve, reject});
+		if (first) send({type: "scanWing"});
+	});

@@ -58,7 +58,9 @@ wing-routing-monitor の設計判断と、手を入れるときの勘所。プ�
 ## 設定 (`src/shared/config.ts`)
 
 - `normalizeConfig()` が外部から来た設定 (ファイル・画面・JSON インポート) を必ず通る。欠けた値は既定値、範囲外は丸め、不正な行・列は捨てる
-- 既定のレイアウトの ch 番号は rtainjapan-layouts の卓プリセット既定値 (A卓: 走者 1-4 / 解説 5-6 / ゲーム 25-28、B卓: 13-16 / 17-18 / 29-32) に合わせてある。出力先のバス番号は仮置き
+- 既定のレイアウト (行・列) は空。WING に繋いだあと「WING から取り込む」で名前の付いたストリップを並べ、表示名・グループはあとから付ける (卓ごとにチャンネル配置が違うので、決め打ちのプリセットは持たない)
+  - 取り込み: `WingClient.scanNames()` が全ストリップの `name` (ch / aux は `$name` も) を個別に読む (`src/wing/scan.ts`)。未応答分は 1 回だけ再要求し 3 秒で打ち切る
+  - 行・列への変換は `src/shared/layout-import.ts`。出力先 = 名前ありの main → bus → mtx、入力 = 名前ありの ch → aux (番号順)。「表示名・グループを引き継ぐ」を付けると同じ種別・番号の既存定義から引き継ぐ
 - 保存場所: Electron は `%APPDATA%\wing-routing-monitor\config.json`、`npm run serve` はカレントの `wing-routing-monitor.config.json`、`npm run dev` は `./dev.config.json`
 - 既定値を変えても、既存の config.json を持つ環境には反映されない (保存値が優先)
 

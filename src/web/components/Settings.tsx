@@ -1,5 +1,6 @@
 import {useEffect, useState} from "react";
-import {createDefaultConfig, newId, normalizeConfig} from "../../shared/config";
+import {newId, normalizeConfig} from "../../shared/config";
+import {importColumns, importRows} from "../../shared/layout-import";
 import {
 	STRIP_COUNT,
 	STRIP_LABEL,
@@ -8,9 +9,11 @@ import {
 	type ColumnDef,
 	type DestKind,
 	type RowDef,
+	type ScannedStrip,
 	type SourceKind,
 } from "../../shared/types";
 import {discover, saveConfig, useAppState} from "../store";
+import {ListImportBar} from "./WingImport";
 
 type Tab = "connection" | "rows" | "columns" | "display" | "json";
 
@@ -77,7 +80,9 @@ export const Settings = ({
 							kinds={["bus", "main", "mtx"]}
 							idPrefix='r-'
 							onChange={(rows) => setDraft({...draft, rows})}
-							help='縦に並べる出力先です。会場PA・配信・各走者のモニター (バス) などを登録します。'
+							importer={importRows}
+							what='出力先'
+							help='縦に並べる出力先です。会場PA・配信・各走者のモニター (バス) などを登録します。「WING から取り込む」で名前の付いた MAIN / BUS / MATRIX を並べ、表示名やグループはあとから付けられます。'
 						/>
 					)}
 					{tab === "columns" && (
@@ -86,7 +91,9 @@ export const Settings = ({
 							kinds={["ch", "aux", "bus", "main"]}
 							idPrefix='c-'
 							onChange={(columns) => setDraft({...draft, columns})}
-							help='横に並べる入力です。走者マイク・ゲーム音・観客席マイクなどのチャンネルを登録します。バスを入れると「バス→バス」「バス→メイン/マトリクス」の経路も確認できます。'
+							importer={importColumns}
+							what='入力'
+							help='横に並べる入力です。走者マイク・ゲーム音・観客席マイクなどのチャンネルを登録します。「WING から取り込む」で名前の付いた CH / AUX を並べ、表示名やグループはあとから付けられます。バスを入れると「バス→バス」「バス→メイン/マトリクス」の経路も確認できます。'
 						/>
 					)}
 					{tab === "display" && (
@@ -308,12 +315,20 @@ function ListEditor<T extends ListItem>({
 	kinds,
 	idPrefix,
 	onChange,
+	importer,
+	what,
 	help,
 }: {
 	items: T[];
 	kinds: Array<T["kind"]>;
 	idPrefix: string;
 	onChange: (items: T[]) => void;
+	importer: (
+		found: ScannedStrip[],
+		existing: T[],
+		opts: {keepLabels: boolean},
+	) => T[];
+	what: string;
 	help: string;
 }) {
 	const strips = useAppState((s) => s.strips);
@@ -363,6 +378,12 @@ function ListEditor<T extends ListItem>({
 	return (
 		<div className='list-editor'>
 			<p className='field-note'>{help}</p>
+			<ListImportBar
+				items={items}
+				importer={importer}
+				onChange={onChange}
+				what={what}
+			/>
 			<table className='list-table'>
 				<thead>
 					<tr>
@@ -557,14 +578,15 @@ const JsonTab = ({draft, setDraft}: DraftProps) => {
 					type='button'
 					onClick={() => {
 						if (
-							confirm("レイアウトを初期値に戻しますか? (接続設定は維持します)")
+							confirm(
+								"出力先と入力をすべて消しますか? (接続設定は維持します。保存後、メイン画面から WING の内容を取り込み直せます)",
+							)
 						) {
-							const def = createDefaultConfig();
-							setDraft({...draft, rows: def.rows, columns: def.columns});
+							setDraft({...draft, rows: [], columns: []});
 						}
 					}}
 				>
-					レイアウトを初期値に戻す
+					レイアウトを空にする
 				</button>
 			</div>
 		</div>
