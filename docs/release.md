@@ -86,3 +86,10 @@ gh api -X POST "repos/$REPO/releases" \
 
 `release.yml` や `electron-builder.yml` を変える PR では、同じワークフローが **公開以外を dry-run** で実行する
 (バージョン `0.0.0-pr.<PR番号>`、成果物は Actions の Artifacts に置かれ、リリースは作られない)。PR のチェックが通ることを確認してからマージする。
+
+Actions の Artifacts は exe と zip を別々にしてある (どちらか一方だけ落とせるように)。
+
+- CI (`ci.yml`): `windows-portable-exe` / `windows-zip`
+- リリース (`release.yml`): `release-<version>-portable-exe` / `release-<version>-zip`。publish ジョブは `release-<version>-*` をまとめて落として添付する
+
+GitHub の Artifact は 1 つずつ zip に包まれてダウンロードされる (exe 版も zip で落ちてくるので、展開して取り出す)。

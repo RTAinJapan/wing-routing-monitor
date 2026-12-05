@@ -23,7 +23,8 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # Windows 用パッケージ (portable exe / zip) を作って Artifacts に置く
+  # Windows 用パッケージ (portable exe / zip) を作って Artifacts に置く。
+  # どちらか一方だけ落とせるよう別々の Artifact にする (中身は圧縮済みなので再圧縮しない)
   windows-package:
     needs: test
     runs-on: windows-latest
@@ -37,9 +38,15 @@ jobs:
       - run: npm run dist
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-package
-          path: |
-            release/*.exe
-            release/*.zip
+          name: windows-portable-exe
+          path: release/*.exe
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-zip
+          path: release/*.zip
+          compression-level: 0
           retention-days: 30
           if-no-files-found: error
