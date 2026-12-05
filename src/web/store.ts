@@ -22,6 +22,11 @@ export type AppState = {
 	} | null;
 	configError: string | null;
 	version: string;
+	/**
+	 * 「WING から取り込む」で読んだ名前 (stripKey → 名前)。
+	 * 取り込みで増えた行はポーリングが始まるまで strips に無いので、その間の表示に使う
+	 */
+	scannedNames: Record<string, string>;
 };
 
 let state: AppState = {
@@ -32,6 +37,7 @@ let state: AppState = {
 	discovery: null,
 	configError: null,
 	version: "",
+	scannedNames: {},
 };
 
 const listeners = new Set<() => void>();
@@ -85,7 +91,11 @@ const handle = (msg: ServerMessage) => {
 		case "status": {
 			// 接続先が変わったら前の卓の値を捨てる
 			const reset = state.status && state.status.address !== msg.status.address;
-			setState(reset ? {status: msg.status, strips: {}} : {status: msg.status});
+			setState(
+				reset
+					? {status: msg.status, strips: {}, scannedNames: {}}
+					: {status: msg.status},
+			);
 			break;
 		}
 		case "discovery":
@@ -97,6 +107,13 @@ const handle = (msg: ServerMessage) => {
 			setState({configError: msg.message});
 			break;
 		case "scanResult": {
+			if (!msg.error) {
+				const scannedNames: Record<string, string> = {};
+				for (const s of msg.strips) {
+					scannedNames[`${s.kind}:${s.index}`] = s.name;
+				}
+				setState({scannedNames});
+			}
 			const waiters = scanWaiters;
 			scanWaiters = [];
 			for (const w of waiters) {

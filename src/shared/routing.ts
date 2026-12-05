@@ -15,6 +15,11 @@ import type {
  *   ch/aux/bus → main : /ch/N/main/M/{on,lvl,pre}
  *   ch/aux  → mtx  : /ch/N/send/MXx/{on,lvl,mode,pon}
  *   bus/main → mtx : /bus/N/send/MXx/{on,lvl,pre}
+ *
+ * 実際にどの経路があるかはファームウェアで違う。実機 FW 2.0 では
+ * ch/aux の send は 1〜16 のみ (MATRIX 宛て無し)、bus の send は BUS1〜8 と MX1〜8 のみだった。
+ * そのため sendPrefix は構造上ありえない組み合わせだけを除き、
+ * 残りはノードダンプに `<経路>/on` があるかで判断する (resolveSend)。
  */
 
 export const DB_FLOOR = -144;
@@ -95,6 +100,8 @@ export const resolveSend = (
 	const prefix = sendPrefix(srcKind, srcIndex, dstKind, dstIndex);
 	if (prefix === null) return NOT_POSSIBLE;
 	const p = src?.params ?? {};
+	// ダンプを受け取ったのにその経路が無い = この WING には無い経路
+	if (src?.dumpLoaded && p[`${prefix}/on`] === undefined) return NOT_POSSIBLE;
 	const onRaw = parseBool(p[`${prefix}/on`]);
 	const level = parseDb(p[`${prefix}/lvl`]);
 	const known = onRaw !== null && level !== null;

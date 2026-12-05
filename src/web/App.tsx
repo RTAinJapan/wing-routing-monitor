@@ -1,4 +1,5 @@
 import {useEffect, useState} from "react";
+import {looksLikeLegacyPreset} from "../shared/layout-import";
 import type {LinkState, WingStatus} from "../shared/types";
 import {Matrix} from "./components/Matrix";
 import {Settings} from "./components/Settings";
@@ -141,6 +142,18 @@ export const App = () => {
 				</button>
 			</header>
 			<Legend />
+			{config && looksLikeLegacyPreset(config) && (
+				<div className='notice-bar'>
+					<span>
+						以前のバージョンの既定レイアウト (A卓 / B卓 のプリセット)
+						のままです。バス番号などが実際の卓とずれている可能性があります (例:
+						走者ヘッドセットのバスが行に入っていない)。
+					</span>
+					<button type='button' onClick={() => setSettingsOpen(true)}>
+						設定で WING から取り込み直す
+					</button>
+				</div>
+			)}
 			{config ? (
 				<Matrix config={config} strips={strips} />
 			) : (

@@ -1,0 +1,71 @@
+# 実機 WING (FW 2.0-0-g6617206f) のセンド一覧。2026-12-05 16:51 JST 取得 (読み取りのみ)。
+# on=1 かつ lvl > -oo のセンドだけを並べたもの。シミュレータ (sim/wing-sim.ts) とテストの元データ。
+# 書式: ストリップ 名前 mute $mute fdr [busmode] -> 宛先(名前)@lvl タップ, ...
+ch1    HS A1           mute=0 $mute=0 fdr=0.0 -> bus1(A (LEFT))@0.0 POST, bus3(Onsite Mics A)@0.0 POST, bus9(HS A1)@-23.5 PRE
+ch2    HS A2           mute=0 $mute=0 fdr=0.2 -> bus1(A (LEFT))@0.0 POST, bus3(Onsite Mics A)@0.0 POST, bus10(HS A2)@-44.5 PRE
+ch3    HS A3           mute=0 $mute=0 fdr=0.1 -> bus1(A (LEFT))@0.0 POST, bus3(Onsite Mics A)@0.0 POST, bus11(HS A3)@-40.5 PRE
+ch4    HS A4           mute=1 $mute=1 fdr=-oo -> bus1(A (LEFT))@0.0 POST, bus3(Onsite Mics A)@0.0 POST, bus12(HS A4)@-55.3 PRE
+ch5    MIC A5          mute=1 $mute=1 fdr=-oo -> bus1(A (LEFT))@0.0 POST, bus3(Onsite Mics A)@0.0 POST
+ch6    MIC A6          mute=1 $mute=1 fdr=-oo -> bus1(A (LEFT))@0.0 POST, bus3(Onsite Mics A)@0.0 POST
+ch7    REMOTE MIC A1   mute=0 $mute=0 fdr=0.7 -> bus1(A (LEFT))@0.0 POST
+ch8    REMOTE MIC A2   mute=1 $mute=1 fdr=-oo -> bus1(A (LEFT))@0.0 POST
+ch9    REMOTE MIC A3   mute=1 $mute=1 fdr=-oo -> bus1(A (LEFT))@0.0 POST
+ch10   REMOTE MIC A4   mute=1 $mute=1 fdr=-oo -> bus1(A (LEFT))@0.0 POST
+ch11   REMOTE MIC A5   mute=1 $mute=1 fdr=-oo -> bus1(A (LEFT))@0.0 POST
+ch12   REMOTE MIC A6   mute=1 $mute=1 fdr=-oo -> bus1(A (LEFT))@0.0 POST
+ch13   HS B1           mute=0 $mute=0 fdr=3.3 -> bus2(B (RIGHT))@0.0 POST, bus4(Onsite Mics B)@0.0 POST, bus14(HS B2)@-87.3 PRE
+ch14   HS B2           mute=0 $mute=0 fdr=2.8 -> bus2(B (RIGHT))@0.0 POST, bus4(Onsite Mics B)@0.0 POST, bus15(HS B3)@-10.0 PRE
+ch15   HS B3           mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST, bus4(Onsite Mics B)@0.0 POST, bus14(HS B2)@-13.1 PRE
+ch16   HS B4           mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST, bus4(Onsite Mics B)@0.0 POST
+ch17   MIC B5          mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST, bus4(Onsite Mics B)@0.0 POST
+ch18   MIC B6          mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST, bus4(Onsite Mics B)@0.0 POST
+ch19   REMOTE MIC B1   mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST
+ch20   REMOTE MIC B2   mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST
+ch21   REMOTE MIC B3   mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST, bus13(HS B1)@-87.9 PRE
+ch22   REMOTE MIC B4   mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST
+ch23   REMOTE MIC B5   mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST
+ch24   REMOTE MIC B6   mute=1 $mute=1 fdr=-88.1 -> bus2(B (RIGHT))@0.0 POST
+ch25   GAME A1         mute=0 $mute=0 fdr=0.5 -> bus1(A (LEFT))@0.0 POST, bus5(Clean Feed A)@0.0 POST, bus9(HS A1)@0.6 PRE
+ch26   GAME A2         mute=0 $mute=0 fdr=0.7 -> bus1(A (LEFT))@0.0 POST, bus5(Clean Feed A)@0.0 POST, bus10(HS A2)@0.3 PRE
+ch27   GAME A3         mute=1 $mute=1 fdr=-oo -> bus1(A (LEFT))@0.0 POST, bus5(Clean Feed A)@0.0 POST, bus11(HS A3)@0.2 PRE
+ch28   GAME A4         mute=1 $mute=1 fdr=-oo -> bus1(A (LEFT))@0.0 POST, bus5(Clean Feed A)@0.0 POST, bus12(HS A4)@1.4 PRE
+ch29   GAME B1         mute=0 $mute=0 fdr=-8.9 -> bus2(B (RIGHT))@0.0 POST, bus6(Clean Feed B)@0.0 POST, bus15(HS B3)@-88.1 PRE
+ch30   GAME B2         mute=0 $mute=0 fdr=-oo -> bus2(B (RIGHT))@0.0 POST, bus6(Clean Feed B)@0.0 POST, bus13(HS B1)@-21.5 PRE, bus14(HS B2)@-20.5 PRE, bus15(HS B3)@-18.0 PRE
+ch31   GAME B3         mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST, bus6(Clean Feed B)@0.0 POST
+ch32   GAME B4         mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST, bus6(Clean Feed B)@0.0 POST
+ch33   MUSIC           mute=0 $mute=0 fdr=8.6 -> main1(STREAM)@0.0, main2(PA)@0.1, main3(RECORDING)@0.0
+ch34   CROWD           mute=0 $mute=0 fdr=-1.2 -> bus1(A (LEFT))@0.0 POST, bus2(B (RIGHT))@0.1 POST, bus3(Onsite Mics A)@0.0 POST, bus4(Onsite Mics B)@0.1 POST
+ch35   MAIN OBS        mute=0 $mute=0 fdr=9.1 -> main1(STREAM)@0.0, main2(PA)@0.0, main3(RECORDING)@0.0
+ch36   TEST            mute=1 $mute=1 fdr=0.1 -> main1(STREAM)@0.0, main2(PA)@0.0, bus1(A (LEFT))@0.3 POST, bus2(B (RIGHT))@0.1 POST
+ch37                   mute=1 $mute=1 fdr=-oo -> (なし)
+ch38   STAGE TALKBACK  mute=0 $mute=0 fdr=0.0 -> bus3(Onsite Mics A)@0.0 POST
+ch39   STAGE TALKBACK  mute=0 $mute=0 fdr=-0.8 -> bus4(Onsite Mics B)@0.0 POST
+ch40   TALKBACK        mute=1 $mute=1 fdr=-oo -> (なし)
+aux1   REMOTE A1       mute=1 $mute=1 fdr=-85.4 -> bus1(A (LEFT))@0.0 POST, bus5(Clean Feed A)@0.0 POST
+aux2   REMOTE A2       mute=1 $mute=1 fdr=-oo -> bus1(A (LEFT))@0.0 POST, bus5(Clean Feed A)@0.0 POST
+aux3   REMOTE A3       mute=1 $mute=1 fdr=-oo -> bus1(A (LEFT))@0.0 POST, bus5(Clean Feed A)@0.0 POST
+aux4   REMOTE A4       mute=1 $mute=1 fdr=-83.6 -> bus1(A (LEFT))@0.0 POST, bus5(Clean Feed A)@0.0 POST, bus9(HS A1)@-83.3 PRE
+aux5   REMOTE B1       mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST, bus6(Clean Feed B)@0.0 POST
+aux6   REMOTE B2       mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST, bus6(Clean Feed B)@0.0 POST
+aux7   REMOTE B3       mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST, bus6(Clean Feed B)@0.0 POST, bus13(HS B1)@-89.3 PRE
+aux8   REMOTE B4       mute=1 $mute=1 fdr=-oo -> bus2(B (RIGHT))@0.0 POST, bus6(Clean Feed B)@0.0 POST
+bus1   A (LEFT)        mute=0 $mute=0 fdr=-oo busmode=POST -> main1(STREAM)@0.0, main2(PA)@0.0, main3(RECORDING)@0.0
+bus2   B (RIGHT)       mute=0 $mute=0 fdr=-oo busmode=POST -> main1(STREAM)@0.0, main2(PA)@0.0, main3(RECORDING)@0.0
+bus3   Onsite Mics A   mute=0 $mute=0 fdr=0.3 busmode=POST -> (なし)
+bus4   Onsite Mics B   mute=0 $mute=0 fdr=-0.5 busmode=POST -> (なし)
+bus5   Clean Feed A    mute=0 $mute=0 fdr=0.3 busmode=POST -> (なし)
+bus6   Clean Feed B    mute=0 $mute=0 fdr=0.0 busmode=POST -> (なし)
+bus7                   mute=0 $mute=0 fdr=-oo busmode=POST -> (なし)
+bus8                   mute=0 $mute=0 fdr=-82.6 busmode=POST -> (なし)
+bus9   HS A1           mute=0 $mute=0 fdr=0.3 busmode=PRE -> (なし)
+bus10  HS A2           mute=0 $mute=0 fdr=0.0 busmode=PRE -> (なし)
+bus11  HS A3           mute=0 $mute=0 fdr=0.3 busmode=PRE -> (なし)
+bus12  HS A4           mute=0 $mute=0 fdr=0.0 busmode=PRE -> (なし)
+bus13  HS B1           mute=0 $mute=0 fdr=0.1 busmode=PRE -> (なし)
+bus14  HS B2           mute=0 $mute=0 fdr=0.6 busmode=PRE -> (なし)
+bus15  HS B3           mute=0 $mute=0 fdr=0.0 busmode=PRE -> (なし)
+bus16  HS B4           mute=0 $mute=0 fdr=0.0 busmode=PRE -> (なし)
+main1  STREAM          mute=0 $mute=0 fdr=0.2 -> (なし)
+main2  PA              mute=0 $mute=0 fdr=0.2 -> (なし)
+main3  RECORDING       mute=0 $mute=0 fdr=-0.4 -> (なし)
+main4                  mute=0 $mute=0 fdr=-oo -> (なし)

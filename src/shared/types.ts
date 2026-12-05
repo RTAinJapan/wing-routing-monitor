@@ -118,6 +118,11 @@ export type StripState = {
 	/** DCA 込みの実効フェーダー ($fdr) */
 	effFader: number | null;
 	params: Record<string, string>;
+	/**
+	 * ノードダンプを 1 回以上受け取ったか。true のとき、params に `<経路>/on` が無い経路は
+	 * この WING (ファームウェア) には存在しないとみなす (例: FW 2.0 の ch → MATRIX)
+	 */
+	dumpLoaded: boolean;
 	/** 最後に WING から値を受け取った時刻 (epoch ms) */
 	updatedAt: number;
 };
@@ -151,6 +156,11 @@ export type ScannedStrip = {
 	index: number;
 	/** ch / aux はソース連動名 $name を優先。名前が無ければ空文字 */
 	name: string;
+	/**
+	 * bus のみ: 実際に送っている MAIN の番号 (main.M.on=1 かつ lvl が -oo でない)。
+	 * マイク → BUS1 → MAIN のような間接経路のバスを入力の列に足すために使う
+	 */
+	toMain?: number[];
 };
 
 export type DiscoveredConsole = {

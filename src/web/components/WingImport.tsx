@@ -62,8 +62,8 @@ export const EmptyLayoutHint = ({config}: {config: AppConfig}) => {
 						: "入力 (列) がありません。"}
 			</p>
 			<p className='field-note'>
-				名前の付いた MAIN / BUS / MATRIX を出力先 (縦) に、CH / AUX を入力 (横)
-				に並べます。WING の設定は変更しません。
+				名前の付いた MAIN / BUS / MATRIX を出力先 (縦) に、CH / AUX と MAIN
+				に送っている BUS を入力 (横) に並べます。WING の設定は変更しません。
 			</p>
 			<button
 				type='button'

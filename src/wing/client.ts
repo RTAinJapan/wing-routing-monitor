@@ -14,7 +14,12 @@ import {
 } from "../shared/types";
 import {decodeOsc, encodeOsc, oscValueString, type OscMessage} from "./osc";
 import {parseNodeDump} from "./node-dump";
-import {NameScan} from "./scan";
+import {
+	NameScan,
+	parseChildList,
+	scanRequests,
+	supportsSourceName,
+} from "./scan";
 import {
 	buildDeclarePort,
 	buildMeterRenew,
@@ -31,7 +36,8 @@ import {
  * 取得経路:
  *   1. OSC (UDP 2223) ポーリング
  *      - 低速: `/<kind>/<n> ,s *` ノードダンプ … センド (send/*, main/*)、mute、fdr、name、col を 1 パケットで取得
- *               ch / aux はソース連動名 `$name` も読む
+ *               ch / aux はソース連動名 `$name` `$col` も読む (WING が対応している場合のみ。FW 2.0 には無い)
+ *      - 接続時: `/ch/1` の子一覧で `$name` の有無を調べる (分かるまで低速ポーリングのたびに再要求)
  *      - 高速: `$mute` / `$fdr` (ミュートグループ・DCA 込みの実効値。ダンプには含まれない)
  *      - 任意: `/*S~` イベント購読 (既定 OFF。WING の購読は 1 クライアント限定で他アプリと奪い合うため)
  *   2. メーター: TCP 2222 で要求 → 指定 UDP ポートに約 20Hz で届く
@@ -60,6 +66,7 @@ type StripRecord = {
 	fader: number | null;
 	effFader: number | null;
 	updatedAt: number;
+	dumpLoaded: boolean;
 	lastSerialized: string;
 };
 
@@ -100,6 +107,8 @@ export class WingClient extends EventEmitter {
 	};
 	private lastStatusJson = "";
 	private slowCycle = 0;
+	/** ソース連動名 `$name` / `$col` に対応しているか。null = まだ分からない */
+	private sourceNames: boolean | null = null;
 	private scan: {
 		scan: NameScan;
 		finish: () => void;
@@ -152,7 +161,10 @@ export class WingClient extends EventEmitter {
 		}
 		if (this.scan) return Promise.reject(new Error("取り込み中です"));
 		return new Promise((resolve, reject) => {
-			const scan = new NameScan();
+			// 対応が分からないうちは $name も要求する (無応答ならタイムアウトまで待つ)
+			const scan = new NameScan(
+				scanRequests({sourceName: this.sourceNames !== false}),
+			);
 			const timers: NodeJS.Timeout[] = [];
 			const end = () => {
 				for (const t of timers) clearTimeout(t);
@@ -262,6 +274,7 @@ export class WingClient extends EventEmitter {
 		const cfg = this.config;
 
 		this.strips.clear();
+		this.sourceNames = null;
 		this.patchStatus({
 			address: cfg.address,
 			osc: cfg.address ? "waiting" : "disabled",
@@ -409,10 +422,12 @@ export class WingClient extends EventEmitter {
 	private pollSlow() {
 		this.slowCycle++;
 		this.enqueue("/?");
+		// 引数なしで読むと子一覧が返る。$name / $col があるかを調べる
+		if (this.sourceNames === null) this.enqueue("/ch/1");
 		for (const t of this.targets) {
 			const base = `/${t.kind}/${t.index}`;
 			this.enqueue(base, true);
-			if (t.kind === "ch" || t.kind === "aux") {
+			if ((t.kind === "ch" || t.kind === "aux") && this.sourceNames) {
 				this.enqueue(`${base}/$name`);
 				this.enqueue(`${base}/$col`);
 			}
@@ -448,6 +463,22 @@ export class WingClient extends EventEmitter {
 			return;
 		}
 
+		if (m.address === "/ch/1") {
+			const children = parseChildList(m.args);
+			if (children) {
+				const supported = supportsSourceName(children);
+				if (this.sourceNames !== supported) {
+					this.sourceNames = supported;
+					this.log(
+						supported
+							? "この WING はソース連動名 ($name / $col) に対応しています"
+							: "この WING には $name / $col がありません (FW 2.0 など)。name / col を使います",
+					);
+				}
+				return;
+			}
+		}
+
 		if (this.scan) {
 			const v = oscValueString(m);
 			if (v !== undefined && this.scan.scan.handle(m.address, v)) {
@@ -475,6 +506,7 @@ export class WingClient extends EventEmitter {
 				if (KEEP_PARAM.test(k)) params[k] = v;
 			}
 			rec.params = params;
+			rec.dumpLoaded = true;
 			if ("name" in flat) rec.name = flat["name"] ?? "";
 			if ("col" in flat) rec.color = toInt(flat["col"]);
 			if ("mute" in flat) rec.mute = toInt(flat["mute"]) === 1;
@@ -575,6 +607,7 @@ export class WingClient extends EventEmitter {
 				fader: null,
 				effFader: null,
 				updatedAt: 0,
+				dumpLoaded: false,
 				lastSerialized: "",
 			};
 			this.strips.set(key, rec);
@@ -593,6 +626,7 @@ export class WingClient extends EventEmitter {
 			fader: r.fader,
 			effFader: r.effFader,
 			params: r.params,
+			dumpLoaded: r.dumpLoaded,
 			updatedAt: r.updatedAt,
 		};
 	}

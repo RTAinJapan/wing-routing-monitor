@@ -1,0 +1,1 @@
+WING,192.168.10.107,RTAinJapanWing,ngc-full,S220900391BV2,2.0-0-g6617206f:release
