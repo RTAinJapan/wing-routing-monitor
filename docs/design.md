@@ -61,6 +61,7 @@ wing-routing-monitor の設計判断と、手を入れるときの勘所。プ�
 - 既定のレイアウト (行・列) は空。WING に繋いだあと「WING から取り込む」で名前の付いたストリップを並べ、表示名・グループはあとから付ける (卓ごとにチャンネル配置が違うので、決め打ちのプリセットは持たない)
   - 取り込み: `WingClient.scanNames()` が全ストリップの `name` (ch / aux は `$name` も) を個別に読む (`src/wing/scan.ts`)。未応答分は 1 回だけ再要求し 3 秒で打ち切る
   - `$name` / `$col` の有無は接続時に `/ch/1` の子一覧を読んで判定する (FW 2.0 には無い)。無い卓では要求しないので、取り込みはすぐ終わる
+  - bus は `main/M/on` `main/M/lvl` も読み、MAIN に送っている名前付きバスを入力の列 (ch / aux の後) に足す。ch → BUS1 → MAIN のような間接経路は「BUS1 の列 × MAIN の行」で見る (セルに 2 段の経路は出さない)
   - 行・列への変換は `src/shared/layout-import.ts`。出力先 = 名前ありの main → bus → mtx、入力 = 名前ありの ch → aux (番号順)。「表示名・グループを引き継ぐ」を付けると同じ種別・番号の既存定義から引き継ぐ
 - 保存場所: Electron は `%APPDATA%\wing-routing-monitor\config.json`、`npm run serve` はカレントの `wing-routing-monitor.config.json`、`npm run dev` は `./dev.config.json`
 - 既定値を変えても、既存の config.json を持つ環境には反映されない (保存値が優先)

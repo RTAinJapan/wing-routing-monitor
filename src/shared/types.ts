@@ -156,6 +156,11 @@ export type ScannedStrip = {
 	index: number;
 	/** ch / aux はソース連動名 $name を優先。名前が無ければ空文字 */
 	name: string;
+	/**
+	 * bus のみ: 実際に送っている MAIN の番号 (main.M.on=1 かつ lvl が -oo でない)。
+	 * マイク → BUS1 → MAIN のような間接経路のバスを入力の列に足すために使う
+	 */
+	toMain?: number[];
 };
 
 export type DiscoveredConsole = {

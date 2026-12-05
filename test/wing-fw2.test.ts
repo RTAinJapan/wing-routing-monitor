@@ -14,6 +14,7 @@ import {
 	supportsSourceName,
 } from "../src/wing/scan";
 import {resolveSend} from "../src/shared/routing";
+import {oscValueString} from "../src/wing/osc";
 import {importColumns, importRows} from "../src/shared/layout-import";
 import type {ScannedStrip, StripKind, StripState} from "../src/shared/types";
 import {
@@ -77,13 +78,13 @@ test("parseChildList / supportsSourceName: FW 2.0 の /ch/1 には $name が無�
 	assert.equal(parseChildList([]), null);
 });
 
-test("scanRequests: $name 非対応なら name だけ要求し、そろった時点で終わる", () => {
+test("scanRequests: $name 非対応なら $name を要求せず、そろった時点で終わる", () => {
 	const reqs = scanRequests({sourceName: false});
-	assert.equal(reqs.length, 40 + 8 + 16 + 4 + 8);
-	assert.ok(reqs.every((r) => r.leaf === "name"));
+	assert.equal(reqs.length, 40 + 8 + 16 + 4 + 8 + 16 * 4 * 2);
+	assert.ok(reqs.every((r) => r.leaf !== "$name"));
 	const scan = new NameScan(reqs);
 	for (const r of reqs)
-		scan.handle(r.address, r.address === "/ch/1/name" ? "HS A1" : "");
+		scan.handle(r.address, r.address === "/ch/1/name" ? "HS A1" : "0");
 	assert.equal(scan.done, true, "$name を待たない");
 	assert.deepEqual(scan.result()[0], {kind: "ch", index: 1, name: "HS A1"});
 });
@@ -164,6 +165,11 @@ test("取り込み: 実機の名前から出力先 17 本 (MAIN1〜3, BUS1〜6, 
 		kind: s.kind,
 		index: s.index,
 		name: s.name,
+		...(s.kind === "bus"
+			? {
+					toMain: s.sends.filter((d) => d.kind === "main").map((d) => d.index),
+				}
+			: {}),
 	}));
 	const rows = importRows(scanned, [], {keepLabels: false});
 	assert.deepEqual(
@@ -177,7 +183,43 @@ test("取り込み: 実機の名前から出力先 17 本 (MAIN1〜3, BUS1〜6, 
 		],
 	);
 	const cols = importColumns(scanned, [], {keepLabels: false});
-	assert.equal(cols.length, 39 + 8, "名前の無い ch37 は入らない");
+	assert.equal(cols.length, 39 + 8 + 2, "名前の無い ch37 は入らない");
+	assert.deepEqual(
+		cols.slice(-2).map((c) => `${c.kind}${c.index}`),
+		["bus1", "bus2"],
+		"MAIN に送っている BUS1 `A (LEFT)` / BUS2 `B (RIGHT)` が最後に入る",
+	);
+});
+
+test("取り込み: シミュレータの応答で NameScan を回すと BUS1 / BUS2 が入力に入る", () => {
+	const sim = buildConsole();
+	const fw2 = {sourceNames: false};
+	const scan = new NameScan(scanRequests({sourceName: false}));
+	for (const r of scan.requests) {
+		const args = leafOf(sim.get(stripKeyOf(r.kind, r.index))!, r.leaf, fw2);
+		assert.ok(args, `${r.address} に応答がある`);
+		const v = oscValueString({
+			address: r.address,
+			types: "",
+			args: args.map((a) => a.value),
+		});
+		scan.handle(r.address, v!);
+	}
+	assert.equal(scan.done, true);
+	const found = scan.result();
+	assert.deepEqual(
+		found.find((s) => s.kind === "bus" && s.index === 1)?.toMain,
+		[1, 2, 3],
+	);
+	assert.deepEqual(
+		found.find((s) => s.kind === "bus" && s.index === 9)?.toMain,
+		[],
+	);
+	const cols = importColumns(found, [], {keepLabels: false});
+	assert.deepEqual(
+		cols.filter((c) => c.kind === "bus").map((c) => c.index),
+		[1, 2],
+	);
 });
 
 // ---------------------------------------------------------------------------

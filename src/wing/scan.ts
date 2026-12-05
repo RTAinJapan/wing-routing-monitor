@@ -14,12 +14,17 @@ import type {OscArg} from "./osc";
  *   ch / aux        : `/<kind>/<n>/name` と、WING が対応していれば `/<kind>/<n>/$name`
  *                     (ソース連動名。表示はこちらを優先)
  *   bus / main / mtx: `/<kind>/<n>/name`
+ *   bus             : `/bus/<n>/main/<m>/on` と `/bus/<n>/main/<m>/lvl` (MAIN 送り。間接経路の判定用)
  *
  * 実機 FW 2.0 には `$name` が無く、要求しても応答が返らない。待ち続けないよう、
  * 接続時に `/ch/1` の子一覧で対応を調べ (supportsSourceName)、無ければ `$name` を要求しない。
  */
 
-export type ScanLeaf = "name" | "$name";
+export type ScanLeaf =
+	| "name"
+	| "$name"
+	| `main/${number}/on`
+	| `main/${number}/lvl`;
 
 export type ScanRequest = {
 	kind: StripKind;
@@ -59,15 +64,35 @@ export const supportsSourceName = (children: string[]): boolean =>
 export type ScanOptions = {
 	/** `$name` も読むか。false なら `name` だけ (FW 2.0)。既定 true */
 	sourceName?: boolean;
+	/** bus の MAIN 送り (`main/<m>/on`, `main/<m>/lvl`) も読むか。既定 true */
+	busMainSends?: boolean;
+};
+
+const busMainLeaves = (): ScanLeaf[] => {
+	const out: ScanLeaf[] = [];
+	for (let m = 1; m <= STRIP_COUNT.main; m++) {
+		out.push(`main/${m}/on`, `main/${m}/lvl`);
+	}
+	return out;
+};
+
+/** 応答の値 (oscValueString) が「送っている」を表すか。lvl は -oo (= -144 以下) なら送っていない */
+const isOn = (v: string | undefined) => v !== undefined && Number(v) !== 0;
+const isAudible = (v: string | undefined) => {
+	if (v === undefined) return false;
+	const db = Number(v);
+	return Number.isFinite(db) && db > -144;
 };
 
 export const scanRequests = (opts: ScanOptions = {}): ScanRequest[] => {
 	const withSource = opts.sourceName ?? true;
+	const withBusMain = opts.busMainSends ?? true;
 	const out: ScanRequest[] = [];
 	for (const kind of SCAN_KINDS) {
 		for (let index = 1; index <= STRIP_COUNT[kind]; index++) {
 			const leaves: ScanLeaf[] =
 				withSource && hasSourceName(kind) ? ["name", "$name"] : ["name"];
+			if (withBusMain && kind === "bus") leaves.push(...busMainLeaves());
 			for (const leaf of leaves) {
 				out.push({kind, index, leaf, address: `/${kind}/${index}/${leaf}`});
 			}
@@ -119,11 +144,22 @@ export class NameScan {
 				? this.values.get(`${base}/$name`)
 				: undefined;
 			if (name === undefined && src === undefined) continue;
-			out.push({
+			const strip: ScannedStrip = {
 				kind: r.kind,
 				index: r.index,
 				name: (src || name || "").trim(),
-			});
+			};
+			// MAIN 送りを要求していないときは不明のまま (toMain を付けない)
+			if (r.kind === "bus" && this.expected.has(`${base}/main/1/on`)) {
+				const toMain: number[] = [];
+				for (let m = 1; m <= STRIP_COUNT.main; m++) {
+					const v = (leaf: string) =>
+						this.values.get(`${base}/main/${m}/${leaf}`);
+					if (isOn(v("on")) && isAudible(v("lvl"))) toMain.push(m);
+				}
+				strip.toMain = toMain;
+			}
+			out.push(strip);
 		}
 		return out;
 	}

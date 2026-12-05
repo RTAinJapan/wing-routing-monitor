@@ -164,6 +164,9 @@ in.set.srcauto=0,altsrc=0,...,.conn.grp=LCL,in=1,...,..flt.lc=0,...,.clink=1,col
 - **実機 ✅**: 名前を付けていないストリップ (ch37, bus7, bus8, main4, mtx1〜8) の `name` は空文字。wing-routing-monitor の取り込みは空文字を「名前なし」として除外している
   - DCA だけは `DCA.5` のような既定名を返す (DCA は取り込み対象外)。DCA は `$mute` `$fdr` `$muteovr` に応答しない
 - バスには `busmode` (`PRE` / `POST`) がある ✅。PRE のバス (走者ヘッドセット用の BUS9〜16) へは、ch 側の `send/B/mode` も `PRE` だった
+- **実機 ✅**: マイク・ゲーム音は ch → BUS1 `A (LEFT)` / BUS2 `B (RIGHT)` → MAIN1〜3 と **バスを経由して** メインに届く (ch → main の直接センドはほぼ使っていない)。
+  そのため取り込みでは、bus の `/bus/N/main/M/on` と `/bus/N/main/M/lvl` も個別に読み、on=1 かつ lvl が -oo でない MAIN があるバスを入力の列に足す
+  - ノードダンプの経路キー (`main.M.on` 等) が実機にあることは ✅。**`/bus/N/main/M/on` のような経路パラメータの個別読み出しに応答するかは ❓** (応答しなければ取り込みは 3 秒で打ち切られ、バスは列に入らない。その場合はノードダンプで読むように直す)
 
 ### センド (誰がどこへ送っているか)
 

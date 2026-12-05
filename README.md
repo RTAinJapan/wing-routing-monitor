@@ -30,7 +30,7 @@ BEHRINGER WING の **出力先 (縦) × 入力チャンネル (横)** のセン�
 1. [Releases](https://github.com/RTAinJapan/wing-routing-monitor/releases) から `wing-routing-monitor-X.Y.Z-portable.exe` (1 ファイル版) か `wing-routing-monitor-X.Y.Z-win-x64.zip` を入手する。手元でビルドする場合は `npm run dist` で `release/` に出力される
 2. zip を展開して `WING Routing Monitor.exe` を起動 (または portable 版 exe を起動)
 3. 初回は設定画面が開くので、WING の IP アドレスを入れる (「LAN から探す」で検索も可)
-4. 保存して WING に繋がる (OSC: OK) と、メイン画面に「WING から取り込む」ボタンが出る。押すと WING で名前を付けた MAIN / BUS / MATRIX が出力先 (縦) に、CH / AUX が入力 (横) に並ぶ
+4. 保存して WING に繋がる (OSC: OK) と、メイン画面に「WING から取り込む」ボタンが出る。押すと WING で名前を付けた MAIN / BUS / MATRIX が出力先 (縦) に、CH / AUX と MAIN に送っている BUS が入力 (横) に並ぶ (マイク → BUS1 → MAIN のような間接経路は「BUS1 の列 × MAIN の行」で見る)
 5. 必要なら「出力先 (縦)」「入力 (横)」タブで表示名・グループを付けたり、並べ替え・削除・追加をして保存。表示名が空なら WING 上の名前がそのまま出る
 
 WING 側の名前を変えたあとは、各タブの「WING から取り込む」で並びを取り直せる (「表示名・グループを引き継ぐ」で付けた名前を残せる)。

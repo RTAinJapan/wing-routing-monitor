@@ -15,8 +15,13 @@ import {
 
 /** 出力先 (縦) として取り込む種別と並び順 */
 export const ROW_IMPORT_KINDS: DestKind[] = ["main", "bus", "mtx"];
-/** 入力 (横) として取り込む種別と並び順。バスは経路確認用なので手で足す */
-export const COLUMN_IMPORT_KINDS: SourceKind[] = ["ch", "aux"];
+/**
+ * 入力 (横) として取り込む種別と並び順。
+ * bus は MAIN に送っているものだけ (例: 全マイク → BUS1 `A (LEFT)` → MAIN1〜3)。
+ * MAIN の行で ch の直接センドだけを見ると「送っていない」ばかりになるため、
+ * 間にあるバスを列に足して「バス → MAIN」を見えるようにする
+ */
+export const COLUMN_IMPORT_KINDS: SourceKind[] = ["ch", "aux", "bus"];
 
 export type ImportOptions = {
 	/**
@@ -76,13 +81,19 @@ export const importRows = (
 	opts: ImportOptions,
 ): RowDef[] => importList(scanned, ROW_IMPORT_KINDS, existing, opts, "r-");
 
-/** 名前の付いた ch → aux を番号順に入力として並べる */
+/** 名前の付いた ch → aux → (MAIN に送っている) bus を番号順に入力として並べる */
 export const importColumns = (
 	scanned: ScannedStrip[],
 	existing: ColumnDef[],
 	opts: ImportOptions,
 ): ColumnDef[] =>
-	importList(scanned, COLUMN_IMPORT_KINDS, existing, opts, "c-");
+	importList(
+		scanned.filter((s) => s.kind !== "bus" || (s.toMain?.length ?? 0) > 0),
+		COLUMN_IMPORT_KINDS,
+		existing,
+		opts,
+		"c-",
+	);
 
 /**
  * 以前のバージョンの既定レイアウト (A卓 / B卓のプリセット)。

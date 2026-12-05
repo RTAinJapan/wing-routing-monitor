@@ -341,6 +341,30 @@ export const childrenOf = (s: Strip, opts: ConsoleOptions): string[] => {
 };
 
 /** 値の読み出し (`/ch/1/name` など) の応答。この卓に無いパラメータは null (= 無応答) */
+/** `main/<m>/<on|lvl|pre>` と `send/<x>/<on|lvl|mode|pon|pre>` の個別読み出し */
+const routeLeafOf = (s: Strip, leaf: string): OscOutArg[] | null => {
+	const m = /^(main|send)\/(\w+)\/(on|lvl|mode|pon|pre)$/.exec(leaf);
+	if (!m) return null;
+	const send = m[1] === "main" ? s.main[Number(m[2]) - 1] : s.send[m[2]!];
+	if (!send) return null;
+	const field = m[3] as keyof Send;
+	const v = send[field];
+	if (v === undefined) return null;
+	if (field === "lvl") {
+		return [
+			{type: "s", value: fmtDb(send.lvl)},
+			{type: "f", value: 0.5},
+			{type: "f", value: send.lvl},
+		];
+	}
+	if (field === "mode") return [{type: "s", value: String(v)}];
+	return [
+		{type: "s", value: String(v)},
+		{type: "f", value: Number(v)},
+		{type: "i", value: Number(v)},
+	];
+};
+
 export const leafOf = (
 	s: Strip,
 	leaf: string,
@@ -397,5 +421,5 @@ export const leafOf = (
 				{type: "i", value: s.mute},
 			];
 	}
-	return null;
+	return routeLeafOf(s, leaf);
 };
