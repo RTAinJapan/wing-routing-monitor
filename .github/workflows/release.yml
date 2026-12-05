@@ -119,12 +119,19 @@ jobs:
       # バージョンの正はタグ。package.json (リポジトリ上は 0.0.0-dev) にここで書き込む
       - run: npm pkg set "version=${{ needs.prepare.outputs.version }}"
       - run: npm run dist
+      # exe と zip は別々の Artifact にする (どちらか一方だけ落とせるように。圧縮済みなので再圧縮しない)
       - uses: actions/upload-artifact@v4
         with:
-          name: release-${{ needs.prepare.outputs.version }}
-          path: |
-            release/*.exe
-            release/*.zip
+          name: release-${{ needs.prepare.outputs.version }}-portable-exe
+          path: release/*.exe
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ needs.prepare.outputs.version }}-zip
+          path: release/*.zip
+          compression-level: 0
           retention-days: 30
           if-no-files-found: error
 
@@ -135,7 +142,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: release-${{ needs.prepare.outputs.version }}
+          pattern: release-${{ needs.prepare.outputs.version }}-*
+          merge-multiple: true
           path: assets
       - name: Create or update GitHub Release
         env:
