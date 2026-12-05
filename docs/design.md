@@ -119,6 +119,9 @@ WING へは読み取りだけを送ること (値を付けて送ると書き込�
 
 `npx electron-builder --win zip --x64` は Linux でも成功する (portable exe は Wine が要る可能性がある)。CI では Windows ランナーで `npm run dist` している。
 
+アイコンの元は `build/icon.svg` (W の字 = 入力から出力への経路、背景のマス = ルーティング表)。
+変えたら `node scripts/make-icon.mjs` で `build/icon.ico` (exe 用、16〜256px)・`build/icon.png`・`src/web/public/icon.png` (ファビコンとウィンドウ用) を作り直してコミットする。描画に Playwright を使う (プロジェクトの依存には入れていない)。
+
 ### 実機で最初に確かめること
 
 1. 接続して OSC・メーターが「OK」になる (ならなければファイアウォールとメーター受信ポート)
