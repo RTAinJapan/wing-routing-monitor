@@ -17,6 +17,7 @@ import {
 } from "../../shared/types";
 import {getMeter, meterPos, usePainter} from "../meters";
 import {HMeter, MuteBadge, VMeter, faderText, wingColor} from "./widgets";
+import {EmptyLayoutHint} from "./WingImport";
 
 type Strips = Record<string, StripState>;
 
@@ -94,9 +95,7 @@ export const Matrix = ({
 				</tbody>
 			</table>
 			{rows.length === 0 || columns.length === 0 ? (
-				<p className='empty-hint'>
-					右上の「設定」から出力先 (行) と入力 (列) を追加してください。
-				</p>
+				<EmptyLayoutHint config={config} />
 			) : null}
 		</div>
 	);

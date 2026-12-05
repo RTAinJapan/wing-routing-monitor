@@ -6,6 +6,7 @@ import {
 	stripKey,
 	type AppConfig,
 	type MeterFrame,
+	type ScannedStrip,
 	type StripKind,
 	type StripState,
 	type WingConnectionConfig,
@@ -13,6 +14,7 @@ import {
 } from "../shared/types";
 import {decodeOsc, encodeOsc, oscValueString, type OscMessage} from "./osc";
 import {parseNodeDump} from "./node-dump";
+import {NameScan} from "./scan";
 import {
 	buildDeclarePort,
 	buildMeterRenew,
@@ -33,6 +35,7 @@ import {
  *      - 高速: `$mute` / `$fdr` (ミュートグループ・DCA 込みの実効値。ダンプには含まれない)
  *      - 任意: `/*S~` イベント購読 (既定 OFF。WING の購読は 1 クライアント限定で他アプリと奪い合うため)
  *   2. メーター: TCP 2222 で要求 → 指定 UDP ポートに約 20Hz で届く
+ *   3. 取り込み (画面の操作時のみ): 全ストリップの `name` / `$name` を個別に読む (scanNames)
  *
  * events:
  *   "strips" (StripState[])  変化したストリップ
@@ -97,6 +100,11 @@ export class WingClient extends EventEmitter {
 	};
 	private lastStatusJson = "";
 	private slowCycle = 0;
+	private scan: {
+		scan: NameScan;
+		finish: () => void;
+		abort: (reason: string) => void;
+	} | null = null;
 
 	constructor(config: AppConfig) {
 		super();
@@ -132,6 +140,48 @@ export class WingClient extends EventEmitter {
 
 	start() {
 		this.connect();
+	}
+
+	/**
+	 * 全ストリップ (ch/aux/bus/main/mtx) の名前を読む。レイアウトの取り込み用で、読み取りのみ。
+	 * 取りこぼし対策として途中で未応答のものを 1 回だけ再要求し、timeoutMs で打ち切る。
+	 */
+	scanNames(timeoutMs = 3000): Promise<ScannedStrip[]> {
+		if (!this.osc || !this.config.address) {
+			return Promise.reject(new Error("WING のアドレスが未設定です"));
+		}
+		if (this.scan) return Promise.reject(new Error("取り込み中です"));
+		return new Promise((resolve, reject) => {
+			const scan = new NameScan();
+			const timers: NodeJS.Timeout[] = [];
+			const end = () => {
+				for (const t of timers) clearTimeout(t);
+				if (this.scan?.scan === scan) this.scan = null;
+			};
+			const finish = () => {
+				end();
+				if (scan.received === 0) {
+					reject(new Error("WING から応答がありません"));
+				} else {
+					resolve(scan.result());
+				}
+			};
+			this.scan = {
+				scan,
+				finish,
+				abort: (reason) => {
+					end();
+					reject(new Error(reason));
+				},
+			};
+			timers.push(
+				setTimeout(() => {
+					for (const r of scan.missing()) this.enqueue(r.address);
+				}, timeoutMs / 3),
+				setTimeout(finish, timeoutMs),
+			);
+			for (const r of scan.requests) this.enqueue(r.address);
+		});
 	}
 
 	stop() {
@@ -171,6 +221,7 @@ export class WingClient extends EventEmitter {
 	// ------------------------------------------------------------------
 
 	private teardown() {
+		this.scan?.abort("接続が切り替わったため取り込みを中断しました");
 		for (const t of this.timers) clearInterval(t);
 		this.timers = [];
 		for (const t of [
@@ -395,6 +446,13 @@ export class WingClient extends EventEmitter {
 			const v = m.args[0];
 			if (typeof v === "string") this.patchStatus({consoleInfo: v});
 			return;
+		}
+
+		if (this.scan) {
+			const v = oscValueString(m);
+			if (v !== undefined && this.scan.scan.handle(m.address, v)) {
+				if (this.scan.scan.done) this.scan.finish();
+			}
 		}
 
 		const match = STRIP_ADDR.exec(m.address);

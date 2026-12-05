@@ -145,6 +145,14 @@ export type WingStatus = {
 	lastError: string;
 };
 
+/** WING から一括で読んだストリップの名前 (レイアウトの取り込み用) */
+export type ScannedStrip = {
+	kind: StripKind;
+	index: number;
+	/** ch / aux はソース連動名 $name を優先。名前が無ければ空文字 */
+	name: string;
+};
+
 export type DiscoveredConsole = {
 	ip: string;
 	name: string;
@@ -168,8 +176,10 @@ export type ServerMessage =
 	| {type: "meters"; frame: MeterFrame}
 	| {type: "status"; status: WingStatus}
 	| {type: "discovery"; consoles: DiscoveredConsole[]; error?: string}
+	| {type: "scanResult"; strips: ScannedStrip[]; error?: string}
 	| {type: "configError"; message: string};
 
 export type ClientMessage =
 	| {type: "setConfig"; config: AppConfig}
-	| {type: "discover"};
+	| {type: "discover"}
+	| {type: "scanWing"};

@@ -30,7 +30,11 @@ BEHRINGER WING の **出力先 (縦) × 入力チャンネル (横)** のセン�
 1. [Releases](https://github.com/RTAinJapan/wing-routing-monitor/releases) から `wing-routing-monitor-X.Y.Z-portable.exe` (1 ファイル版) か `wing-routing-monitor-X.Y.Z-win-x64.zip` を入手する。手元でビルドする場合は `npm run dist` で `release/` に出力される
 2. zip を展開して `WING Routing Monitor.exe` を起動 (または portable 版 exe を起動)
 3. 初回は設定画面が開くので、WING の IP アドレスを入れる (「LAN から探す」で検索も可)
-4. 「出力先 (縦)」「入力 (横)」タブで、実際の卓に合わせて並びを編集して保存
+4. 保存して WING に繋がる (OSC: OK) と、メイン画面に「WING から取り込む」ボタンが出る。押すと WING で名前を付けた MAIN / BUS / MATRIX が出力先 (縦) に、CH / AUX が入力 (横) に並ぶ
+5. 必要なら「出力先 (縦)」「入力 (横)」タブで表示名・グループを付けたり、並べ替え・削除・追加をして保存。表示名が空なら WING 上の名前がそのまま出る
+
+WING 側の名前を変えたあとは、各タブの「WING から取り込む」で並びを取り直せる (「表示名・グループを引き継ぐ」で付けた名前を残せる)。
+以前のバージョンの既定レイアウト (A卓 / B卓のプリセット) が残っている場合も、同じボタンで WING の内容に置き換えられる。
 
 設定は `%APPDATA%\wing-routing-monitor\config.json` に保存される (メニュー「設定ファイル → 保存場所を開く」)。
 JSON タブからレイアウトの書き出し / 読み込みもできるので、イベントごとのレイアウトをファイルで共有できる。
@@ -110,14 +114,15 @@ test/        ユニットテスト (仕様書の通信例をそのままテス�
 
 すべて WING Remote Protocols (Patrick-Gilles Maillot, V3.0.5) の記載に基づく。
 
-| 値                    | 取得方法                                                                             |
-| --------------------- | ------------------------------------------------------------------------------------ |
-| センド (ch/aux → bus) | `/ch/N ,s *` のノードダンプ内 `send.B.{on,lvl,mode,pon}`                             |
-| センド (→ main)       | 同 `main.M.{on,lvl,pre}`                                                             |
-| センド (→ matrix)     | 同 `send.MXx.{on,lvl,mode,pon}` (bus/main は `{on,lvl,pre}`)                         |
-| 名前 / 色             | ノードダンプの `name` / `col`。ch・aux はソース連動名 `$name` / `$col`               |
-| ミュート / フェーダー | ノードダンプの `mute` / `fdr` + 実効値 `$mute` / `$fdr` (ミュートグループ・DCA 込み) |
-| メーター              | TCP 2222 channel 3 で ch/aux/bus/main/mtx を要求、UDP で受信 (input L/R, output L/R) |
+| 値                      | 取得方法                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| センド (ch/aux → bus)   | `/ch/N ,s *` のノードダンプ内 `send.B.{on,lvl,mode,pon}`                             |
+| センド (→ main)         | 同 `main.M.{on,lvl,pre}`                                                             |
+| センド (→ matrix)       | 同 `send.MXx.{on,lvl,mode,pon}` (bus/main は `{on,lvl,pre}`)                         |
+| 名前 / 色               | ノードダンプの `name` / `col`。ch・aux はソース連動名 `$name` / `$col`               |
+| ミュート / フェーダー   | ノードダンプの `mute` / `fdr` + 実効値 `$mute` / `$fdr` (ミュートグループ・DCA 込み) |
+| メーター                | TCP 2222 channel 3 で ch/aux/bus/main/mtx を要求、UDP で受信 (input L/R, output L/R) |
+| 取り込み (ボタン押下時) | 全ストリップの `name` を個別に読む。ch・aux は `$name` も                            |
 
 ### 実機で未確認の点
 
@@ -128,5 +133,6 @@ nodecg 側 ([rtainjapan-layouts の `src/extension/wing.ts`](https://github.com/
 - メーターの "output" がポストフェーダー (ミュート後) の値であること
 - 複数種別 (ch + bus + main …) を 1 つのメーター要求にまとめられること (仕様書には「複数の type/index を並べられる」とある)
 - `$mute` の値 2 の意味 (現状は 0 以外をミュートとして扱っている)
+- 名前を付けていないストリップで `name` / `$name` が空文字になること (取り込みは名前が空のものを除外する。WING が "CH 1" のような既定名を返すなら全部取り込まれてしまう)
 
 挙動が違った場合は、`src/wing/client.ts` (取得) と `src/shared/routing.ts` (解釈) を直し、[docs/wing-protocol.md](docs/wing-protocol.md) の確認状況を更新する。実機で最初に確かめる手順は [docs/design.md](docs/design.md#実機で最初に確かめること)。
