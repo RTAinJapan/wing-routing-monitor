@@ -16,13 +16,22 @@ WING と通信するアプリ (このリポジトリ、および [rtainjapan-lay
 
 ## 実機確認状況の凡例
 
-| 印  | 意味                                                              |
-| --- | ----------------------------------------------------------------- |
-| ✅  | 実機 (WING, FW 2.x) で動作確認済み (rtainjapan-layouts `wing.ts`) |
-| 📄  | 仕様書に基づいて実装済みだが実機未確認 (シミュレータ・テストのみ) |
-| ❓  | 仕様書の記述があいまい / 未確認                                   |
+| 印  | 意味                                                                                     |
+| --- | ---------------------------------------------------------------------------------------- |
+| ✅  | 実機 (WING, FW 2.x) で動作確認済み (rtainjapan-layouts `wing.ts`、2026-12-05 の実機調査) |
+| 📄  | 仕様書に基づいて実装済みだが実機未確認 (シミュレータ・テストのみ)                        |
+| ❓  | 仕様書の記述があいまい / 未確認                                                          |
 
 実機で確認したらこの表の印を更新すること。
+
+### 2026-12-05 の実機調査
+
+- 対象: `/?` = `WING,192.168.10.107,RTAinJapanWing,ngc-full,S220900391BV2,2.0-0-g6617206f:release` (**FW 2.0**)。読み取りのみ (OSC UDP 2223)
+- 生データは `test/fixtures/wing-fw2/` にある (ノードダンプ `ch1.dump` `bus9.dump` `main1.dump`、`/ch/1` の子一覧、全ストリップのセンド一覧 `sends.txt`)。ユニットテスト (`test/wing-fw2.test.ts`) とシミュレータの元データ
+- 分かったことは以下の各節に ✅ で書き込んだ。要点:
+  - FW 2.0 には `$name` / `$col` が無い (要求しても無応答)。名前は `name` で取れる
+  - FW 2.0 では ch / aux → MATRIX のセンドが無く、bus → bus は BUS1〜8 宛てのみ
+  - 名前を付けていないストリップの `name` は空文字
 
 ---
 
@@ -46,7 +55,7 @@ WING と通信するアプリ (このリポジトリ、および [rtainjapan-lay
 - 返信は送信元の IP / ポートへ。アドレスの先頭に `/%<port>` を付けると別ポートに返させられる (例: `/%10027/ch/1/mute`)
 - 型タグ: `i` int32 / `f` float32 / `s` string / `b` blob (すべて big endian)
 - チャンネル番号は **1 始まり** (`/ch/1/...`) ✅
-- `/?` で卓情報: `WING,192.168.1.71,PGM,ngc-full,NO_SERIAL,1.07.2-...` 📄
+- `/?` で卓情報: `WING,<ip>,<卓の名前>,<model>,<serial>,<firmware>` ✅ (実機: `WING,192.168.10.107,RTAinJapanWing,ngc-full,S220900391BV2,2.0-0-g6617206f:release`)
 
 ### 値の読み出し
 
@@ -60,9 +69,12 @@ WING と通信するアプリ (このリポジトリ、および [rtainjapan-lay
 
 **比較には最後の数値 (実値) を使う**。dB 値は `-144` が -∞ (表示文字列は `-oo`)。
 
-ノード (子を持つ階層) を引数なしで読むと、子の名前一覧が返る: `/` → `,ssss… $stat cfg $syscfg io ch aux bus main mtx dca mgrp fx cards play rec $ctl`
+ノード (子を持つ階層) を引数なしで読むと、子の名前一覧が返る ✅: `/` → `,ssss… $stat cfg $syscfg io ch aux bus main mtx dca mgrp fx cards play rec $ctl`
 
-### ノードダンプ (p.22〜23) — 1 パケットでストリップ全体を読む 📄
+- 実機 FW 2.0 の `/ch/1`: `in flt clink col name icon led mute fdr pan wid $solo $sololed solosafe mon proc ptap $presolo peq gate gatesc eq dyn dynxo dynsc preins main send postins tags $fdr $mute $muteovr` (**`$name` `$col` が無い**)
+- ファームウェアによって有るパラメータが違うので、wing-routing-monitor は接続時に `/ch/1` の子一覧を読んで `$name` の有無を判定している
+
+### ノードダンプ (p.22〜23) — 1 パケットでストリップ全体を読む ✅
 
 ノードアドレスに文字列引数 1 つを付ける:
 
@@ -82,7 +94,11 @@ in.set.srcauto=0,altsrc=0,...,.conn.grp=LCL,in=1,...,..flt.lc=0,...,.clink=1,col
 - `,` 区切り。`a.b.c=v` は現在の階層 + `a/b/c` に値 `v`、以後の「現在の階層」は `…/a/b`
 - 先頭の `.` 1 つにつき 1 階層上がる
 - 値は `'1:3'` のようにクォートされることがある。`-oo` は -∞
-- パーサ: このリポジトリの `src/wing/node-dump.ts` (仕様書の例でテスト済み)
+- パーサ: このリポジトリの `src/wing/node-dump.ts` (仕様書の例と実機ダンプでテスト済み)
+- **実機 ✅**: 形式は仕様書どおり。ch のダンプは約 2KB。生データは `test/fixtures/wing-fw2/*.dump`
+  - ch: `in.set.…,.conn.grp=A,in=1,…,..flt.…,.clink=0,col=3,name='HS A1',…,mute=0,fdr=0.0,…,.main.1.on=0,lvl=0.0,pre=0,…,..send.1.on=1,lvl=0.0,pon=0,ind=0,mode=POST,plink=0,pan=0,wid=100,…,..postins.…,.tags=,`
+  - bus: `in.set.inv=0,trim=0.0,bal=0.0,..col=3,name='HS A1',…,busmode=PRE,eq.…,.main.1.…,..send.1.on=0,lvl=-oo,pre=0,…,.MX1.…,..postins.…,.tags=,`
+  - 空白を含む名前は `'…'` で囲まれる (`name='HS A1'`)。含まなければそのまま (`name=STREAM`)、名前なしは `name=`
 
 大きすぎるノード (32KB 超) はエラーになる。ストリップ単位 (`/ch/N` など) なら問題ない。
 
@@ -131,20 +147,23 @@ in.set.srcauto=0,altsrc=0,...,.conn.grp=LCL,in=1,...,..flt.lc=0,...,.clink=1,col
 
 ### ストリップ共通 (ch を例に。aux / bus / main / mtx もほぼ同じ)
 
-| パス                      | 型   | 内容                                                                  |
-| ------------------------- | ---- | --------------------------------------------------------------------- |
-| `/ch/N/name`              | S    | 名前 (16 文字)。空のことがある                                        |
-| `/ch/N/$name`             | S    | [RO] **ソース連動名** (ch / aux)。表示にはこちらを使う 📄             |
-| `/ch/N/col`, `$col`       | I    | 色 1..12 (`$col` はソース連動)                                        |
-| `/ch/N/mute`              | I    | ストリップ自身のミュートスイッチ 0/1                                  |
-| `/ch/N/$mute`             | I    | [RO] 実効ミュート 0..2 (ミュートグループ・DCA 込み) ✅。2 の意味は ❓ |
-| `/ch/N/fdr`               | F    | フェーダー dB (-144..10)                                              |
-| `/ch/N/$fdr`              | F    | [RO] DCA を反映した実効フェーダー dB ✅                               |
-| `/ch/N/tags`              | S    | タグ。`#D1`..`#D16` は DCA 割り当て用に予約                           |
-| `/ch/N/in/conn/grp`, `in` | S, I | 入力パッチ (ソースのグループと番号。例 `LCL` / `1`)                   |
+| パス                      | 型   | 内容                                                                                    |
+| ------------------------- | ---- | --------------------------------------------------------------------------------------- |
+| `/ch/N/name`              | S    | 名前 (16 文字)。名前を付けていなければ空文字 ✅                                         |
+| `/ch/N/$name`             | S    | [RO] ソース連動名 (ch / aux)。**FW 2.0 には無い** (無応答) ✅                           |
+| `/ch/N/col`, `$col`       | I    | 色 1..12 (`$col` はソース連動。**FW 2.0 には無い** ✅)                                  |
+| `/ch/N/mute`              | I    | ストリップ自身のミュートスイッチ 0/1                                                    |
+| `/ch/N/$mute`             | I    | [RO] 実効ミュート 0..2 (ミュートグループ・DCA 込み) ✅。0/1 は実機で確認、2 の意味は ❓ |
+| `/ch/N/$muteovr`          | I    | [RO] 子一覧にある (実機では 0)。意味は ❓                                               |
+| `/ch/N/fdr`               | F    | フェーダー dB (-144..10)                                                                |
+| `/ch/N/$fdr`              | F    | [RO] DCA を反映した実効フェーダー dB ✅                                                 |
+| `/ch/N/tags`              | S    | タグ。`#D1`..`#D16` は DCA 割り当て用に予約                                             |
+| `/ch/N/in/conn/grp`, `in` | S, I | 入力パッチ (ソースのグループと番号。例 `LCL` / `1`)                                     |
 
-- **実機メモ ✅**: ch の名前 (例 `HS A1`, `MIC A5`, `GAME A1`) が取れることを確認した (ノードダンプの `name` と `$name` のどちらで取れたかは未区別)
-- 名前を付けていないストリップで `name` / `$name` が空文字になるか、`CH 1` のような既定名を返すかは ❓ (wing-routing-monitor の取り込みは空文字を「名前なし」として除外している)
+- **実機 ✅**: 名前は `name` で取れる (例 `HS A1`, `MIC A5`, `GAME A1`)。FW 2.0 には `$name` が無いので、表示に使っているのは `name`
+- **実機 ✅**: 名前を付けていないストリップ (ch37, bus7, bus8, main4, mtx1〜8) の `name` は空文字。wing-routing-monitor の取り込みは空文字を「名前なし」として除外している
+  - DCA だけは `DCA.5` のような既定名を返す (DCA は取り込み対象外)。DCA は `$mute` `$fdr` `$muteovr` に応答しない
+- バスには `busmode` (`PRE` / `POST`) がある ✅。PRE のバス (走者ヘッドセット用の BUS9〜16) へは、ch 側の `send/B/mode` も `PRE` だった
 
 ### センド (誰がどこへ送っているか)
 
@@ -152,12 +171,25 @@ in.set.srcauto=0,altsrc=0,...,.conn.grp=LCL,in=1,...,..flt.lc=0,...,.clink=1,col
 | ---------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------- |
 | ch / aux → バス B            | `/ch/N/send/B/…`                          | `on` I, `lvl` F(dB), `mode` S (`PRE`/`POST`/`GRP`), `pon` I (pre always on), `plink`, `pan` |
 | ch / aux → メイン M          | `/ch/N/main/M/…`                          | `on`, `lvl`, `pre` (ダンプでは main ごと。表には `/ch/N/main/pre` の記載もある ❓)          |
-| ch / aux → マトリクス x      | `/ch/N/send/MXx/…`                        | `on`, `lvl`, `mode`, `pon`, `plink`, `pan`                                                  |
-| バス → バス B                | `/bus/N/send/B/…`                         | `on`, `lvl`, `pre` (自分自身へは不可)                                                       |
+| ch / aux → マトリクス x      | `/ch/N/send/MXx/…`                        | `on`, `lvl`, `mode`, `pon`, `plink`, `pan` (**FW 2.0 には無い** ✅)                         |
+| バス → バス B                | `/bus/N/send/B/…`                         | `on`, `lvl`, `pre` (自分自身へは不可。**FW 2.0 は BUS1〜8 宛てのみ** ✅)                    |
 | バス → メイン M              | `/bus/N/main/M/…`                         | `on`, `lvl`, `pre`                                                                          |
 | バス / メイン → マトリクス x | `/bus/N/send/MXx/…`, `/main/N/send/MXx/…` | `on`, `lvl`, `pre`                                                                          |
 
 - 初期状態では ch のセンド 1〜8 が `PRE`、9〜10 が `GRP`、11〜16 が `POST` (仕様書のダンプ例より)
+- **実機 FW 2.0 のノード構成 ✅** (子一覧とダンプより)。仕様書の表より経路が少ない:
+
+  | ノード                      | 子                                                                                      |
+  | --------------------------- | --------------------------------------------------------------------------------------- |
+  | `/ch/N/send`, `/aux/N/send` | `1`〜`16` のみ。**`MX1`〜`MX8` が無い** (ch / aux → MATRIX は無い)                      |
+  | `/bus/N/send`               | `1`〜`8`, `MX1`〜`MX8`。**bus → bus は BUS1〜8 宛てのみ** (`/bus/9/send/9/on` は無応答) |
+  | `/ch/N/main`, `/bus/N/main` | `1`〜`4`                                                                                |
+  | `/main/N/send`              | `MX1`〜`MX8`                                                                            |
+  | `/ch/N/send/B`              | `on lvl pon ind mode plink pan wid` (`ind` `wid` は仕様書の表に無い)                    |
+  | `/bus/N/send/B`             | `on lvl pre`                                                                            |
+
+  wing-routing-monitor は決め打ちせず、**ノードダンプに `<経路>/on` が無ければ「経路なし」** とみなしている (`src/shared/routing.ts` の `resolveSend`)
+
 - 「実際に送られる」は `on=1` かつ `lvl > -144`。さらにソースがミュート中なら (pre always on 以外は) 流れない
 - **実機メモ ✅**: 配信用 Main への `/ch/N/main/M/{on,lvl}` は、運用中アクティブかどうかと無関係に一定だった (卓の運用ではフェーダーとミュートで出し入れしているため)。nodecg の「ゲーム音 on-air」判定は `$mute == 0 && $fdr > 閾値` を使っている
 
@@ -254,4 +286,5 @@ OSC のアドレスの代わりにハッシュ (`/#f50f69f8` = ch1 mute) も使�
 5. ノードダンプ (`*`) には `$` 付きの読み取り専用値 (`$mute`, `$fdr`, `$name`) が入らない。別途読む
 6. メーターは 5 秒、接続・購読は 10 秒で切れる。延長を忘れない
 7. メーター受信 UDP ポートを複数アプリで共有しない。Windows ファイアウォールで受信許可が要る
-8. 大量の UDP を一度に投げると取りこぼす。少しずつ送る (wing-routing-monitor は 2ms ごとに 8 パケット)
+8. 大量の UDP を一度に投げると取りこぼす。少しずつ送る (wing-routing-monitor は 2ms ごとに 8 パケット。実機で 124 件の `name` 要求をこのレートで送って取りこぼしなし ✅)
+9. ファームウェアで有るパラメータ・経路が違う。FW 2.0 には `$name` `$col`、ch → MATRIX のセンド、bus → BUS9〜16 のセンドが無い。無いアドレスを読んでも **エラーは返らず無応答** なので、応答待ちはタイムアウトで打ち切る (`$name` は接続時に `/ch/1` の子一覧で有無を調べる)

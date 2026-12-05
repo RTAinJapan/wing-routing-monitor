@@ -118,6 +118,11 @@ export type StripState = {
 	/** DCA 込みの実効フェーダー ($fdr) */
 	effFader: number | null;
 	params: Record<string, string>;
+	/**
+	 * ノードダンプを 1 回以上受け取ったか。true のとき、params に `<経路>/on` が無い経路は
+	 * この WING (ファームウェア) には存在しないとみなす (例: FW 2.0 の ch → MATRIX)
+	 */
+	dumpLoaded: boolean;
 	/** 最後に WING から値を受け取った時刻 (epoch ms) */
 	updatedAt: number;
 };

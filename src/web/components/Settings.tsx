@@ -1,6 +1,10 @@
 import {useEffect, useState} from "react";
 import {newId, normalizeConfig} from "../../shared/config";
-import {importColumns, importRows} from "../../shared/layout-import";
+import {
+	countLabelMismatches,
+	importColumns,
+	importRows,
+} from "../../shared/layout-import";
 import {
 	STRIP_COUNT,
 	STRIP_LABEL,
@@ -332,6 +336,7 @@ function ListEditor<T extends ListItem>({
 	help: string;
 }) {
 	const strips = useAppState((s) => s.strips);
+	const scannedNames = useAppState((s) => s.scannedNames);
 	const [bulk, setBulk] = useState({
 		kind: kinds[0] as T["kind"],
 		from: 1,
@@ -375,6 +380,15 @@ function ListEditor<T extends ListItem>({
 		onChange([...items, ...added]);
 	};
 
+	const wingNameOf = (kind: T["kind"], index: number): string | undefined => {
+		const key = stripKey(kind, index);
+		// ポーリング前 (取り込み直後など) は取り込み時に読んだ名前を出す
+		return strips[key]?.name ?? scannedNames[key];
+	};
+	const mismatches = countLabelMismatches(items, (k, i) =>
+		wingNameOf(k as T["kind"], i),
+	);
+
 	return (
 		<div className='list-editor'>
 			<p className='field-note'>{help}</p>
@@ -384,6 +398,13 @@ function ListEditor<T extends ListItem>({
 				onChange={onChange}
 				what={what}
 			/>
+			{mismatches > 0 && (
+				<p className='field-note warn'>
+					表示名と WING 上の名前が違う{what}が {mismatches} 本あります
+					(黄色の欄)。わざと別名にしているなら問題ありません。WING
+					の構成が変わった場合は「WING から取り込む」で取り直せます。
+				</p>
+			)}
 			<table className='list-table'>
 				<thead>
 					<tr>
@@ -397,7 +418,9 @@ function ListEditor<T extends ListItem>({
 				</thead>
 				<tbody>
 					{items.map((it, i) => {
-						const wingName = strips[stripKey(it.kind, it.index)]?.name;
+						const wingName = wingNameOf(it.kind, it.index);
+						const mismatch =
+							it.label !== "" && !!wingName && wingName !== it.label;
 						return (
 							<tr key={it.id}>
 								<td>
@@ -439,7 +462,14 @@ function ListEditor<T extends ListItem>({
 										onChange={(e) => update(i, {index: Number(e.target.value)})}
 									/>
 								</td>
-								<td className='wing-name'>{wingName ?? "—"}</td>
+								<td
+									className={mismatch ? "wing-name mismatch" : "wing-name"}
+									title={
+										mismatch ? "表示名と WING 上の名前が違います" : undefined
+									}
+								>
+									{wingName ?? "—"}
+								</td>
 								<td className='row-actions'>
 									<button
 										type='button'

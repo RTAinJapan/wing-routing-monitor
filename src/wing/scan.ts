@@ -4,14 +4,19 @@ import {
 	type ScannedStrip,
 	type StripKind,
 } from "../shared/types";
+import type {OscArg} from "./osc";
 
 /**
  * 全ストリップの名前を一括で読む (レイアウトの取り込み用)。
  * 通信には依存しない部分だけをここに置き、送受信は client.ts が行う。
  *
  * 読むアドレス:
- *   ch / aux        : `/<kind>/<n>/name` と `/<kind>/<n>/$name` (ソース連動名。表示はこちらを優先)
+ *   ch / aux        : `/<kind>/<n>/name` と、WING が対応していれば `/<kind>/<n>/$name`
+ *                     (ソース連動名。表示はこちらを優先)
  *   bus / main / mtx: `/<kind>/<n>/name`
+ *
+ * 実機 FW 2.0 には `$name` が無く、要求しても応答が返らない。待ち続けないよう、
+ * 接続時に `/ch/1` の子一覧で対応を調べ (supportsSourceName)、無ければ `$name` を要求しない。
  */
 
 export type ScanLeaf = "name" | "$name";
@@ -28,13 +33,41 @@ const SCAN_KINDS: StripKind[] = ["ch", "aux", "bus", "main", "mtx"];
 /** ソース連動名 $name を持つ種別 */
 const hasSourceName = (kind: StripKind) => kind === "ch" || kind === "aux";
 
-export const scanRequests = (): ScanRequest[] => {
+/**
+ * ノードを引数なしで読んだ応答 (子の名前一覧) を配列にする。子一覧でなければ null。
+ * 子一覧は `,ssss…` (子ごとに 1 引数)。念のため空白区切りの 1 文字列も受け付ける。
+ * ノードダンプ (`key=value,...` の 1 文字列) とは `=` の有無で区別する。
+ */
+export const parseChildList = (
+	args: ReadonlyArray<OscArg>,
+): string[] | null => {
+	if (args.length === 0) return null;
+	if (!args.every((a) => typeof a === "string")) return null;
+	const strs = args as string[];
+	if (strs.some((s) => s.includes("="))) return null;
+	const list =
+		strs.length === 1
+			? strs[0]!.trim().split(/\s+/)
+			: strs.map((s) => s.trim());
+	return list.filter((s) => s !== "");
+};
+
+/** `/ch/1` の子一覧から、ソース連動名 `$name` に対応しているか (FW 2.0 は false) */
+export const supportsSourceName = (children: string[]): boolean =>
+	children.includes("$name");
+
+export type ScanOptions = {
+	/** `$name` も読むか。false なら `name` だけ (FW 2.0)。既定 true */
+	sourceName?: boolean;
+};
+
+export const scanRequests = (opts: ScanOptions = {}): ScanRequest[] => {
+	const withSource = opts.sourceName ?? true;
 	const out: ScanRequest[] = [];
 	for (const kind of SCAN_KINDS) {
 		for (let index = 1; index <= STRIP_COUNT[kind]; index++) {
-			const leaves: ScanLeaf[] = hasSourceName(kind)
-				? ["name", "$name"]
-				: ["name"];
+			const leaves: ScanLeaf[] =
+				withSource && hasSourceName(kind) ? ["name", "$name"] : ["name"];
 			for (const leaf of leaves) {
 				out.push({kind, index, leaf, address: `/${kind}/${index}/${leaf}`});
 			}

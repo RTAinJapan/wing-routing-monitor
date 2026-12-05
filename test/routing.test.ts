@@ -22,6 +22,7 @@ const strip = (
 	fader: 0,
 	effFader: 0,
 	params,
+	dumpLoaded: false,
 	updatedAt: 0,
 	...patch,
 });

@@ -2,18 +2,30 @@
  * 開発用の簡易 WING シミュレータ。実機が無くても画面の確認ができるようにする。
  * 実装しているのはこのアプリが使う範囲だけ:
  *   - UDP 2222 "WING?" ディスカバリ
- *   - OSC (UDP 2223): `/?`, ノードダンプ `/<kind>/<n> ,s *`, `$mute` `$fdr` `$name` `$col` の読み出し, `/*S` 購読
+ *   - OSC (UDP 2223): `/?`, ノードダンプ `/<kind>/<n> ,s *`, 子一覧 (引数なし), 値の読み出し, `/*S` 購読
  *   - TCP 2222 channel 3 のメーター要求 → UDP でメーターパケット送信 (20Hz)
  *
- * 使い方:  npm run sim [-- --host 127.0.0.1 --osc-port 2223 --tcp-port 2222]
- * アプリ側の WING アドレスに 127.0.0.1 を入れる。
+ * 卓の状態は実機 WING (FW 2.0) のセンド一覧 (test/fixtures/wing-fw2/sends.txt) から作る (sim/wing-model.ts)。
+ * 既定では FW 2.0 と同じく `$name` / `$col` に応答しない。
  *
- * 動作確認用に「B卓走者2のマイク(ch14) が A卓走者2のモニター(bus2) に入っている」誤設定を仕込んである。
+ * 使い方:  npm run sim [-- --host 127.0.0.1 --osc-port 2223 --tcp-port 2222 --source-names]
+ *   --source-names  `$name` / `$col` にも応答する (ソース連動名がある FW 相当)
+ * アプリ側の WING アドレスに 127.0.0.1 を入れる。
  */
 import dgram from "node:dgram";
 import net from "node:net";
 import {encodeOsc, decodeOsc, type OscOutArg} from "../src/wing/osc";
 import type {StripKind} from "../src/shared/types";
+import {
+	COUNTS,
+	buildConsole,
+	childrenOf,
+	dumpOf,
+	leafOf,
+	stripKeyOf as key,
+	type ConsoleOptions,
+	type Strip,
+} from "./wing-model";
 
 const args = process.argv.slice(2);
 const opt = (name: string, def: string) => {
@@ -23,196 +35,11 @@ const opt = (name: string, def: string) => {
 const HOST = opt("host", "127.0.0.1");
 const OSC_PORT = Number(opt("osc-port", "2223"));
 const TCP_PORT = Number(opt("tcp-port", "2222"));
+const options: ConsoleOptions = {sourceNames: args.includes("--source-names")};
+const FIRMWARE = options.sourceNames ? "3.0.6-sim" : "2.0-sim";
 
-// ---------------------------------------------------------------------------
-// 状態
-// ---------------------------------------------------------------------------
-
-type Send = {
-	on: number;
-	lvl: number;
-	mode?: string;
-	pon?: number;
-	pre?: number;
-};
-type Strip = {
-	kind: StripKind;
-	index: number;
-	name: string;
-	col: number;
-	mute: number;
-	fdr: number;
-	grpMute: number; // ミュートグループ由来のミュート ($mute に反映)
-	main: Send[]; // 1..4
-	send: Record<string, Send>; // "1".."16", "MX1".."MX8"
-	/** シミュレーション用の信号の性質 */
-	signal: "speech" | "music" | "crowd" | "none";
-	level: number; // 入力の基準レベル dBFS
-};
-
-const COUNTS: Record<StripKind, number> = {
-	ch: 40,
-	aux: 8,
-	bus: 16,
-	main: 4,
-	mtx: 8,
-};
-const strips = new Map<string, Strip>();
-const key = (k: StripKind, i: number) => `${k}:${i}`;
+const strips = buildConsole();
 const get = (k: StripKind, i: number) => strips.get(key(k, i))!;
-
-for (const kind of Object.keys(COUNTS) as StripKind[]) {
-	for (let i = 1; i <= COUNTS[kind]; i++) {
-		const s: Strip = {
-			kind,
-			index: i,
-			name: "",
-			col: 1,
-			mute: 0,
-			fdr: kind === "ch" || kind === "aux" ? -144 : 0,
-			grpMute: 0,
-			main: [1, 2, 3, 4].map((m) => ({on: m === 1 ? 1 : 0, lvl: 0, pre: 0})),
-			send: {},
-			signal: "none",
-			level: -90,
-		};
-		if (kind === "ch" || kind === "aux" || kind === "bus") {
-			if (kind !== "bus") {
-				for (let b = 1; b <= 16; b++) {
-					s.send[String(b)] = {
-						on: 0,
-						lvl: -144,
-						pon: 0,
-						mode: b <= 8 ? "PRE" : b <= 10 ? "GRP" : "POST",
-					};
-				}
-			} else {
-				for (let b = 1; b <= 16; b++)
-					s.send[String(b)] = {on: 0, lvl: -144, pre: 0};
-			}
-		}
-		if (kind !== "mtx") {
-			for (let x = 1; x <= 8; x++) {
-				s.send[`MX${x}`] =
-					kind === "ch" || kind === "aux"
-						? {on: 0, lvl: -144, pon: 0, mode: "PRE"}
-						: {on: 0, lvl: -144, pre: 0};
-			}
-		}
-		strips.set(key(kind, i), s);
-	}
-}
-
-// --- 名前・初期ミックス ---
-const setup = (
-	ch: number,
-	name: string,
-	col: number,
-	signal: Strip["signal"],
-	level: number,
-) => {
-	const s = get("ch", ch);
-	Object.assign(s, {name, col, signal, level, fdr: 0});
-	s.main[0] = {on: 1, lvl: 0, pre: 0};
-	s.main[1] = {on: 1, lvl: 0, pre: 0};
-};
-for (const [deck, base, game, busBase] of [
-	["A", 1, 25, 1],
-	["B", 13, 29, 5],
-] as const) {
-	for (let r = 0; r < 4; r++) {
-		setup(base + r, `${deck}走者${r + 1}`, deck === "A" ? 3 : 5, "speech", -24);
-		setup(game + r, `${deck} Game${r + 1}`, deck === "A" ? 4 : 6, "music", -18);
-	}
-	setup(base + 4, `${deck}解説1`, 8, "speech", -26);
-	setup(base + 5, `${deck}解説2`, 8, "speech", -26);
-	// 走者モニター: 卓内マイク全員 + 解説 + 自分のゲーム音
-	for (let r = 0; r < 4; r++) {
-		const bus = String(busBase + r);
-		for (let m = 0; m < 6; m++) {
-			get("ch", base + m).send[bus] = {
-				on: 1,
-				lvl: m === r ? 0 : m >= 4 ? -5 : -10,
-				pon: 0,
-				mode: "PRE",
-			};
-		}
-		get("ch", game + r).send[bus] = {on: 1, lvl: 0, pon: 0, mode: "POST"};
-		get("bus", busBase + r).name = `${deck}-Mon${r + 1}`;
-		get("bus", busBase + r).col = deck === "A" ? 3 : 5;
-	}
-}
-setup(33, "観客", 10, "crowd", -36);
-get("ch", 33).main[0] = {on: 0, lvl: -144, pre: 0}; // 観客マイクは PA に返さない
-get("ch", 33).send["1"] = {on: 0, lvl: -20, pon: 0, mode: "POST"}; // on=0 の例
-// 誤設定: B走者2 マイク → A卓走者2 モニター
-get("ch", 14).send["2"] = {on: 1, lvl: -6, pon: 0, mode: "POST"};
-// ゲーム音はPAには返さない
-for (const g of [25, 26, 27, 28, 29, 30, 31, 32]) {
-	get("ch", g).main[0] = {on: 1, lvl: -144, pre: 0};
-}
-get("ch", 31).mute = 1; // ミュート中のゲーム音
-get("ch", 6).grpMute = 1; // ミュートグループでミュート中
-get("main", 1).name = "PA";
-get("main", 2).name = "Stream";
-get("main", 2).fdr = -3;
-get("bus", 8).mute = 1;
-
-// ---------------------------------------------------------------------------
-// ノードダンプ文字列の生成 (WING の `,s *` 形式)
-// ---------------------------------------------------------------------------
-
-const fmtDb = (v: number) => (v <= -144 ? "-oo" : v.toFixed(1));
-
-const sendFields = (s: Send, src: StripKind) =>
-	src === "ch" || src === "aux"
-		? `on=${s.on},lvl=${fmtDb(s.lvl)},pon=${s.pon ?? 0},mode=${
-				s.mode ?? "PRE"
-			},plink=0,pan=0`
-		: `on=${s.on},lvl=${fmtDb(s.lvl)},pre=${s.pre ?? 0}`;
-
-const dumpOf = (s: Strip): string => {
-	const parts: string[] = [];
-	// パーサの試験を兼ねて、使わない階層もそれらしく入れておく
-	parts.push(
-		"in.set.srcauto=0,altsrc=0,inv=0,trim=0.0,bal=0.0,dlymode=M,dly=0.1,dlyon=0",
-		".conn.grp=LCL,in=1,altgrp=OFF,altin=1",
-		"..flt.lc=0,lcf=100.2,lcs=24,hc=0,hcf=10k02,hcs=12,tf=0,mdl=TILT,tilt=0.00",
-		`.clink=1,col=${s.col},name=${
-			s.name.includes(",") ? `'${s.name}'` : s.name
-		},icon=0,led=1,mute=${s.mute},fdr=${fmtDb(s.fdr)},pan=0,wid=100`,
-		"gate.on=0,mdl=GATE,thr=-40.0,range=40.0,ratio='1:3'",
-	);
-	if (s.kind !== "mtx") {
-		if (s.kind !== "main") {
-			parts.push(
-				`.main.1.${s.main
-					.map(
-						(m, i) =>
-							`${i === 0 ? "" : `.${i + 1}.`}on=${m.on},lvl=${fmtDb(
-								m.lvl,
-							)},pre=${m.pre ?? 0}`,
-					)
-					.join(",")}`,
-			);
-		}
-		const sendKeys = Object.keys(s.send);
-		if (sendKeys.length > 0) {
-			const ups = s.kind === "main" ? "." : "..";
-			parts.push(
-				`${ups}send.` +
-					sendKeys
-						.map(
-							(k, i) =>
-								`${i === 0 ? "" : "."}${k}.${sendFields(s.send[k]!, s.kind)}`,
-						)
-						.join(","),
-			);
-			parts.push("..tapwid=100,tags=");
-		}
-	}
-	return parts.join(",");
-};
 
 // ---------------------------------------------------------------------------
 // OSC
@@ -224,49 +51,12 @@ let subscriber: {address: string; port: number; until: number} | null = null;
 const reply = (to: dgram.RemoteInfo, address: string, a: OscOutArg[]) =>
 	osc.send(encodeOsc(address, a), to.port, to.address);
 
-const oscLeaf = (s: Strip, leaf: string): OscOutArg[] | null => {
-	switch (leaf) {
-		case "$mute": {
-			const v = s.mute || s.grpMute ? 1 : 0;
-			return [
-				{type: "s", value: String(v)},
-				{type: "f", value: v * 0.5},
-				{type: "i", value: v},
-			];
-		}
-		case "$fdr":
-		case "fdr":
-			return [
-				{type: "s", value: fmtDb(s.fdr)},
-				{type: "f", value: 0.5},
-				{type: "f", value: s.fdr},
-			];
-		case "$name":
-		case "name":
-			return [{type: "s", value: s.name}];
-		case "$col":
-		case "col":
-			return [
-				{type: "s", value: String(s.col)},
-				{type: "f", value: 0},
-				{type: "i", value: s.col},
-			];
-		case "mute":
-			return [
-				{type: "s", value: String(s.mute)},
-				{type: "f", value: s.mute},
-				{type: "i", value: s.mute},
-			];
-	}
-	return null;
-};
-
 osc.on("message", (msg, rinfo) => {
 	const m = decodeOsc(msg);
 	if (!m) return;
 	if (m.address === "/?") {
 		reply(rinfo, "/?", [
-			{type: "s", value: `WING,${HOST},SIM,ngc-full,SIM0001,3.0.6-sim`},
+			{type: "s", value: `WING,${HOST},WING-SIM,ngc-full,SIM0001,${FIRMWARE}`},
 		]);
 		return;
 	}
@@ -283,11 +73,20 @@ osc.on("message", (msg, rinfo) => {
 	const s = strips.get(key(match[1] as StripKind, Number(match[2])));
 	if (!s) return;
 	if (!match[3]) {
-		if (m.args[0] === "*")
+		if (m.args[0] === "*") {
 			reply(rinfo, m.address, [{type: "s", value: dumpOf(s)}]);
+		} else if (m.args.length === 0) {
+			// 引数なし = 子一覧 (`,ssss…`)
+			reply(
+				rinfo,
+				m.address,
+				childrenOf(s, options).map((c) => ({type: "s", value: c})),
+			);
+		}
 		return;
 	}
-	const a = oscLeaf(s, match[3]);
+	// 無いパラメータ (FW 2.0 の $name など) には応答しない (実機と同じ)
+	const a = leafOf(s, match[3], options);
 	if (a) reply(rinfo, m.address, a);
 });
 osc.bind(OSC_PORT, HOST, () =>
@@ -307,7 +106,7 @@ const disc = dgram.createSocket("udp4");
 disc.on("message", (msg, rinfo) => {
 	if (msg.toString() !== "WING?") return;
 	disc.send(
-		Buffer.from(`WING,${HOST},WING-SIM,ngc-full,SIM0001,3.0.6-sim`),
+		Buffer.from(`WING,${HOST},WING-SIM,ngc-full,SIM0001,${FIRMWARE}`),
 		rinfo.port,
 		rinfo.address,
 	);
@@ -455,6 +254,22 @@ const computeLevels = () => {
 		arr.push(d);
 		contributions.set(k, arr);
 	};
+	/** センド先 (send のキー) への寄与を足す */
+	const addSends = (s: Strip, pre: number, post: number) => {
+		for (const [k, sd] of Object.entries(s.send)) {
+			if (!sd.on || sd.lvl <= -144 || (isMuted(s) && !sd.pon)) continue;
+			const tapPre = sd.mode !== undefined ? sd.mode === "PRE" : sd.pre === 1;
+			const dst = k.startsWith("MX")
+				? key("mtx", Number(k.slice(2)))
+				: key("bus", Number(k));
+			add(dst, (tapPre ? pre : post) + sd.lvl);
+		}
+		s.main.forEach((m, mi) => {
+			if (m.on && m.lvl > -144 && !isMuted(s)) {
+				add(key("main", mi + 1), (m.pre ? pre : post) + m.lvl);
+			}
+		});
+	};
 
 	for (const kind of ["ch", "aux"] as StripKind[]) {
 		for (let i = 1; i <= COUNTS[kind]; i++) {
@@ -463,23 +278,17 @@ const computeLevels = () => {
 			const inR = s.signal === "music" ? clampDb(inL - 1.5) : inL;
 			const post = isMuted(s) ? -128 : clampDb(Math.max(inL, inR) + s.fdr);
 			levels.set(key(kind, i), [inL, inR, post, post]);
-			for (let b = 1; b <= 16; b++) {
-				const sd = s.send[String(b)]!;
-				if (!sd.on || sd.lvl <= -144 || (isMuted(s) && !sd.pon)) continue;
-				const base = sd.mode === "PRE" ? Math.max(inL, inR) : post;
-				add(key("bus", b), base + sd.lvl);
-			}
-			s.main.forEach((m, mi) => {
-				if (m.on && m.lvl > -144) add(key("main", mi + 1), post + m.lvl);
-			});
+			addSends(s, Math.max(inL, inR), post);
 		}
 	}
+	// bus → main / mtx の順に流す (bus → bus は自分より後ろの番号のバスにだけ反映する目安)
 	for (const kind of ["bus", "main", "mtx"] as StripKind[]) {
 		for (let i = 1; i <= COUNTS[kind]; i++) {
 			const s = get(kind, i);
 			const inp = clampDb(dbSum(contributions.get(key(kind, i)) ?? []));
 			const out = isMuted(s) ? -128 : clampDb(inp + s.fdr);
 			levels.set(key(kind, i), [inp, inp, out, out]);
+			if (kind !== "mtx") addSends(s, inp, out);
 		}
 	}
 	return levels;
@@ -510,24 +319,24 @@ setInterval(() => {
 let tick = 0;
 setInterval(() => {
 	tick++;
-	// 観客マイクのフェーダーを上げ下げ
-	const crowd = get("ch", 33);
-	crowd.fdr = tick % 2 === 0 ? -144 : -6;
-	pushEvent("/ch/33/fdr", {type: "f", value: crowd.fdr});
-	pushEvent("/ch/33/$fdr", {type: "f", value: crowd.fdr});
-	// A走者4 マイクのミュートを切り替え
-	const a4 = get("ch", 4);
-	a4.mute = tick % 3 === 0 ? 1 : 0;
-	pushEvent("/ch/4/mute", {type: "i", value: a4.mute});
-	pushEvent("/ch/4/$mute", {type: "i", value: a4.mute});
-	// B Game2 → bus 6 のセンドレベルを揺らす
-	const g = get("ch", 30).send["6"]!;
-	g.lvl = tick % 4 < 2 ? 0 : -12;
-	pushEvent("/ch/30/send/6/lvl", {type: "f", value: g.lvl});
+	// CROWD (ch34) のフェーダーを上げ下げ
+	const crowd = get("ch", 34);
+	crowd.fdr = tick % 2 === 0 ? -144 : -1.2;
+	pushEvent("/ch/34/fdr", {type: "f", value: crowd.fdr});
+	pushEvent("/ch/34/$fdr", {type: "f", value: crowd.fdr});
+	// HS A3 (ch3) のミュートを切り替え
+	const a3 = get("ch", 3);
+	a3.mute = tick % 3 === 0 ? 1 : 0;
+	pushEvent("/ch/3/mute", {type: "i", value: a3.mute});
+	pushEvent("/ch/3/$mute", {type: "i", value: a3.mute});
+	// GAME B2 (ch30) → HS B2 (bus14) のセンドレベルを揺らす
+	const g = get("ch", 30).send["14"]!;
+	g.lvl = tick % 4 < 2 ? -20.5 : -8;
+	pushEvent("/ch/30/send/14/lvl", {type: "f", value: g.lvl});
 }, 4000);
 
 console.log(
-	"[sim] WING シミュレータ起動。アプリの接続先に",
+	`[sim] WING シミュレータ起動 (FW ${FIRMWARE}, $name/$col ${options.sourceNames ? "あり" : "なし"})。アプリの接続先に`,
 	HOST,
 	"を指定してください",
 );

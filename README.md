@@ -89,8 +89,9 @@ npm run dist      # Windows 用パッケージ (release/ に portable exe と zi
 npm run serve     # Electron を使わず Node だけで起動 (ブラウザで http://127.0.0.1:17880/)
 ```
 
-シミュレータには「B 卓走者 2 のマイク (ch14) が A 卓走者 2 のモニター (bus2) に入っている」誤設定と、
-ミュート中のチャンネル・ミュートグループ・ミュート中のバスが仕込んであり、数秒ごとに一部の値が変化する。
+シミュレータは実機 (FW 2.0) で取ったセンド一覧 (`test/fixtures/wing-fw2/sends.txt`) から卓の状態を作る。
+名前・センド・経路の有無 (ch → MATRIX が無い、bus → BUS1〜8 だけ等) が実機と同じで、`$name` / `$col` には応答しない。
+`npm run sim -- --source-names` で `$name` / `$col` にも応答する。数秒ごとに一部の値が変化する。
 
 ### 構成
 
@@ -114,25 +115,26 @@ test/        ユニットテスト (仕様書の通信例をそのままテス�
 
 すべて WING Remote Protocols (Patrick-Gilles Maillot, V3.0.5) の記載に基づく。
 
-| 値                      | 取得方法                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------ |
-| センド (ch/aux → bus)   | `/ch/N ,s *` のノードダンプ内 `send.B.{on,lvl,mode,pon}`                             |
-| センド (→ main)         | 同 `main.M.{on,lvl,pre}`                                                             |
-| センド (→ matrix)       | 同 `send.MXx.{on,lvl,mode,pon}` (bus/main は `{on,lvl,pre}`)                         |
-| 名前 / 色               | ノードダンプの `name` / `col`。ch・aux はソース連動名 `$name` / `$col`               |
-| ミュート / フェーダー   | ノードダンプの `mute` / `fdr` + 実効値 `$mute` / `$fdr` (ミュートグループ・DCA 込み) |
-| メーター                | TCP 2222 channel 3 で ch/aux/bus/main/mtx を要求、UDP で受信 (input L/R, output L/R) |
-| 取り込み (ボタン押下時) | 全ストリップの `name` を個別に読む。ch・aux は `$name` も                            |
+| 値                      | 取得方法                                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------- |
+| センド (ch/aux → bus)   | `/ch/N ,s *` のノードダンプ内 `send.B.{on,lvl,mode,pon}`                                 |
+| センド (→ main)         | 同 `main.M.{on,lvl,pre}`                                                                 |
+| センド (→ matrix)       | 同 `send.MXx.{on,lvl,mode,pon}` (bus/main は `{on,lvl,pre}`)                             |
+| 名前 / 色               | ノードダンプの `name` / `col`。ch・aux は卓が対応していればソース連動名 `$name` / `$col` |
+| ミュート / フェーダー   | ノードダンプの `mute` / `fdr` + 実効値 `$mute` / `$fdr` (ミュートグループ・DCA 込み)     |
+| メーター                | TCP 2222 channel 3 で ch/aux/bus/main/mtx を要求、UDP で受信 (input L/R, output L/R)     |
+| 取り込み (ボタン押下時) | 全ストリップの `name` を個別に読む。ch・aux は (対応していれば) `$name` も               |
+| 経路の有無              | ノードダンプにある `send.*` / `main.*` だけを経路とみなす (FW で構成が違うため)          |
 
 ### 実機で未確認の点
 
-nodecg 側 ([rtainjapan-layouts の `src/extension/wing.ts`](https://github.com/RTAinJapan/rtainjapan-layouts/blob/master/src/extension/wing.ts)) で実機確認済みなのは「メーター要求の手順」と「`$mute` / `$fdr` の読み出し」まで。
+nodecg 側 ([rtainjapan-layouts の `src/extension/wing.ts`](https://github.com/RTAinJapan/rtainjapan-layouts/blob/master/src/extension/wing.ts)) で「メーター要求の手順」と「`$mute` / `$fdr` の読み出し」を、
+2026-12-05 の実機調査 (FW 2.0) でノードダンプの形式・経路の構成・名前なしストリップの `name` が空文字になることを確認した (詳細は [docs/wing-protocol.md](docs/wing-protocol.md))。
 以下は仕様書ベースで、実機ではまだ確認していない。
 
-- `/ch/N ,s *` ノードダンプの形式 (シミュレータとユニットテストは仕様書の例どおりに作ってある)
 - メーターの "output" がポストフェーダー (ミュート後) の値であること
 - 複数種別 (ch + bus + main …) を 1 つのメーター要求にまとめられること (仕様書には「複数の type/index を並べられる」とある)
 - `$mute` の値 2 の意味 (現状は 0 以外をミュートとして扱っている)
-- 名前を付けていないストリップで `name` / `$name` が空文字になること (取り込みは名前が空のものを除外する。WING が "CH 1" のような既定名を返すなら全部取り込まれてしまう)
+- BUS9〜16 のメーターが行見出しで動くこと
 
 挙動が違った場合は、`src/wing/client.ts` (取得) と `src/shared/routing.ts` (解釈) を直し、[docs/wing-protocol.md](docs/wing-protocol.md) の確認状況を更新する。実機で最初に確かめる手順は [docs/design.md](docs/design.md#実機で最初に確かめること)。

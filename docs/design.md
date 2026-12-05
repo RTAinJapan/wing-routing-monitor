@@ -60,6 +60,7 @@ wing-routing-monitor の設計判断と、手を入れるときの勘所。プ�
 - `normalizeConfig()` が外部から来た設定 (ファイル・画面・JSON インポート) を必ず通る。欠けた値は既定値、範囲外は丸め、不正な行・列は捨てる
 - 既定のレイアウト (行・列) は空。WING に繋いだあと「WING から取り込む」で名前の付いたストリップを並べ、表示名・グループはあとから付ける (卓ごとにチャンネル配置が違うので、決め打ちのプリセットは持たない)
   - 取り込み: `WingClient.scanNames()` が全ストリップの `name` (ch / aux は `$name` も) を個別に読む (`src/wing/scan.ts`)。未応答分は 1 回だけ再要求し 3 秒で打ち切る
+  - `$name` / `$col` の有無は接続時に `/ch/1` の子一覧を読んで判定する (FW 2.0 には無い)。無い卓では要求しないので、取り込みはすぐ終わる
   - 行・列への変換は `src/shared/layout-import.ts`。出力先 = 名前ありの main → bus → mtx、入力 = 名前ありの ch → aux (番号順)。「表示名・グループを引き継ぐ」を付けると同じ種別・番号の既存定義から引き継ぐ
 - 保存場所: Electron は `%APPDATA%\wing-routing-monitor\config.json`、`npm run serve` はカレントの `wing-routing-monitor.config.json`、`npm run dev` は `./dev.config.json`
 - 既定値を変えても、既存の config.json を持つ環境には反映されない (保存値が優先)
@@ -87,11 +88,17 @@ wing-routing-monitor の設計判断と、手を入れるときの勘所。プ�
 
 ### シミュレータ (`sim/wing-sim.ts`)
 
-実機なしで画面まで確認するための簡易 WING。対応範囲: ディスカバリ、`/?`、ノードダンプ、`$mute` `$fdr` `$name` `$col`、`/*S` 購読、メーター要求→UDP 送信。
-仕込んである状態: B卓走者2 マイク (ch14) → A卓走者2 モニター (bus2) の誤設定、ミュート中のチャンネル (ch4 は数秒ごとに切り替わる / ch31)、ミュートグループ (ch6)、ミュート中のバス (bus8)。
+実機なしで画面まで確認するための簡易 WING。対応範囲: ディスカバリ、`/?`、ノードダンプ、子一覧 (引数なしの読み出し)、`name` `col` `mute` `$mute` `$fdr` `$muteovr`、`/*S` 購読、メーター要求→UDP 送信。
+
+- 卓の状態は **実機 (FW 2.0) で取ったセンド一覧** `test/fixtures/wing-fw2/sends.txt` から作る (`sim/wing-model.ts`)。名前・ミュート・フェーダー・センドが実機と同じ (走者ヘッドセット = BUS9〜16 (PRE)、全マイク・ゲーム → BUS1 `A (LEFT)` / BUS2 `B (RIGHT)` → MAIN1〜3 など)
+- 構成も FW 2.0 に合わせてある: ch / aux の send は 1〜16 のみ、bus の send は 1〜8 + MX1〜8、`$name` / `$col` には応答しない。`--source-names` を付けると `$name` / `$col` に応答する (ソース連動名がある FW 相当)
+- ダンプの形式・経路キーが実機と同じことは `test/wing-fw2.test.ts` で確かめている
+- 数秒ごとに一部の値が変わる: CROWD (ch34) のフェーダー、HS A3 (ch3) のミュート、GAME B2 (ch30) → HS B2 (bus14) のセンドレベル
+- 実機データにある誤設定っぽい経路 (例: HS B1 (ch13) → HS B2 (bus14)、HS B2 (ch14) → HS B3 (bus15)) もそのまま入っている
 
 ```sh
-npm run sim                     # 127.0.0.1 の 2223/udp, 2222/tcp, 2222/udp
+npm run sim                     # 127.0.0.1 の 2223/udp, 2222/tcp, 2222/udp (FW 2.0 相当)
+npm run sim -- --source-names   # $name / $col にも応答する
 npm run build
 node dist/node/server/cli.js --config /tmp/x.json --port 17881   # x.json の wing.address を 127.0.0.1 に
 ```
@@ -101,6 +108,12 @@ node dist/node/server/cli.js --config /tmp/x.json --port 17881   # x.json の wi
 Playwright でブラウザから `http://127.0.0.1:17881/` を開いて撮る。数秒待つとメーターと値が入る。
 Electron 自体の起動確認は `xvfb-run` + Playwright の `_electron.launch({executablePath: "node_modules/electron/dist/electron", args: ["--no-sandbox", "."]})` で動いた。
 
+### 実機を調べるとき (Windows の Git Bash)
+
+Git Bash (MSYS) では `/ch/1/name` のような `/` 始まりの引数が `C:/Program Files/Git/ch/1/name` に変換されてしまう。
+調査スクリプトに OSC アドレスを渡すときは `MSYS_NO_PATHCONV=1` を付けて実行する (例: `MSYS_NO_PATHCONV=1 npx tsx probe.ts /ch/1/name`)。
+WING へは読み取りだけを送ること (値を付けて送ると書き込みになる)。
+
 ### Windows パッケージ
 
 `npx electron-builder --win zip --x64` は Linux でも成功する (portable exe は Wine が要る可能性がある)。CI では Windows ランナーで `npm run dist` している。
@@ -108,8 +121,8 @@ Electron 自体の起動確認は `xvfb-run` + Playwright の `_electron.launch(
 ### 実機で最初に確かめること
 
 1. 接続して OSC・メーターが「OK」になる (ならなければファイアウォールとメーター受信ポート)
-2. セルのセンド値が卓の表示と一致する (ノードダンプの形式)
-3. ch + bus + main を混ぜたメーター要求で、行見出し (bus/main) のメーターが動く
+2. セルのセンド値が卓の表示と一致する (ノードダンプの形式) — 2026-12-05 に FW 2.0 で確認済み
+3. ch + bus + main を混ぜたメーター要求で、行見出し (bus/main) のメーターが動く (BUS9〜16 は未確認)
 4. チャンネルをミュートしたとき列見出しの出力メーターが落ちる (output = ポストミュートか)
 5. ミュートグループでミュートしたときの `$mute` の値 (1 か 2 か)
 
