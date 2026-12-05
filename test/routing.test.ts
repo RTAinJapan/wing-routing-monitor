@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
 	dbToFader,
 	estimateFlowDb,
+	isBlockedByFader,
+	isFaderDown,
 	resolveSend,
 	sendPrefix,
 } from "../src/shared/routing";
@@ -121,4 +123,49 @@ test("normalizeConfig: 不正値の補正と既定値補完", () => {
 	assert.equal(c.rows[0]!.index, 16, "bus は 16 まで");
 	assert.notEqual(c.rows[1]!.id, "x");
 	assert.deepEqual(c.columns, createDefaultConfig().columns);
+});
+
+test("isBlockedByFader: 入力元のフェーダー -∞ でポストフェーダーのセンドは流れない", () => {
+	// 実機 (FW 2.0) の BUS1 `A (LEFT)`: fdr=-oo、MAIN1〜3 へ POST 0.0
+	const params = {"main/1/on": "1", "main/1/lvl": "0.0", "main/1/pre": "0"};
+	const meter: [number, number, number, number] = [-20, -20, -20, -20];
+	const bus1 = strip(params, {kind: "bus", fader: -144, effFader: -144});
+	const toMain = resolveSend(bus1, "bus", 1, "main", 1);
+	assert.equal(toMain.active, true, "設定としては送っている");
+	assert.equal(toMain.tap, "POST");
+	assert.equal(isFaderDown(bus1), true);
+	assert.equal(isBlockedByFader(bus1, toMain), true);
+	assert.equal(estimateFlowDb(bus1, meter, toMain), null);
+
+	// フェーダーが上がっていれば流れる
+	const up = strip(params, {kind: "bus", fader: 0, effFader: 0});
+	assert.equal(
+		isBlockedByFader(up, resolveSend(up, "bus", 1, "main", 1)),
+		false,
+	);
+
+	// $fdr (DCA 込み) が無ければ fdr を見る。DCA で下がっていれば $fdr が優先
+	assert.equal(isFaderDown(strip({}, {fader: -144, effFader: null})), true);
+	assert.equal(isFaderDown(strip({}, {fader: 0, effFader: -144})), true);
+	assert.equal(isFaderDown(strip({}, {fader: null, effFader: null})), false);
+	assert.equal(isFaderDown(undefined), false);
+
+	// PRE のセンドはフェーダーに関係なく流れる (走者ヘッドセット用の BUS9〜16 など)
+	const pre = strip(
+		{"send/9/on": "1", "send/9/lvl": "-23.5", "send/9/mode": "PRE"},
+		{fader: -144, effFader: -144},
+	);
+	const toHs = resolveSend(pre, "ch", 1, "bus", 9);
+	assert.equal(isBlockedByFader(pre, toHs), false);
+	assert.equal(estimateFlowDb(pre, meter, toHs), -43.5);
+
+	// GRP もポストフェーダー
+	const grp = strip(
+		{"send/1/on": "1", "send/1/lvl": "0", "send/1/mode": "GRP"},
+		{fader: -144, effFader: -144},
+	);
+	assert.equal(
+		isBlockedByFader(grp, resolveSend(grp, "ch", 1, "bus", 1)),
+		true,
+	);
 });

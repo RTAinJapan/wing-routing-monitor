@@ -87,7 +87,7 @@ const Legend = () => (
 		</span>
 		<span className='legend-item'>
 			<span className='lg lg-blocked' />
-			設定はあるが入力がミュート
+			設定はあるが入力がミュート / フェーダー -∞
 		</span>
 		<span className='legend-item'>
 			<span className='lg lg-off' />
