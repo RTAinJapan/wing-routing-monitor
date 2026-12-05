@@ -21,6 +21,8 @@ const createWindow = (url: string) => {
 		height: 900,
 		backgroundColor: "#0f1115",
 		title: "WING Routing Monitor",
+		// パッケージ版は exe のアイコン (build/icon.ico) が使われる。npm start のときのためにも指定する
+		icon: path.join(__dirname, "../../web/icon.png"),
 		autoHideMenuBar: true,
 		webPreferences: {
 			contextIsolation: true,

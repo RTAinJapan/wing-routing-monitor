@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+	<!-- WING Routing Monitor のアイコン。再生成は `node scripts/make-icon.mjs` -->
+	<defs>
+		<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#252d3f" />
+			<stop offset="1" stop-color="#0f1115" />
+		</linearGradient>
+		<linearGradient id="w" x1="0" y1="0" x2="1" y2="0">
+			<stop offset="0" stop-color="#4c8dff" />
+			<stop offset="1" stop-color="#3fb950" />
+		</linearGradient>
+		<pattern id="grid" width="128" height="128" patternUnits="userSpaceOnUse" x="64" y="64">
+			<rect x="10" y="10" width="108" height="108" rx="14" fill="#ffffff" fill-opacity="0.045" />
+		</pattern>
+	</defs>
+	<rect x="32" y="32" width="960" height="960" rx="200" fill="url(#bg)" />
+	<rect x="64" y="64" width="896" height="896" rx="170" fill="url(#grid)" />
+	<rect x="32" y="32" width="960" height="960" rx="200" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="10" />
+	<!-- W = 入力から出力への経路 -->
+	<polyline points="196,300 352,736 512,436 672,736 828,300" fill="none" stroke="url(#w)" stroke-width="120" stroke-linecap="round" stroke-linejoin="round" />
+	<g fill="#ffffff">
+		<circle cx="196" cy="300" r="34" />
+		<circle cx="512" cy="436" r="34" />
+		<circle cx="828" cy="300" r="34" />
+	</g>
+</svg>

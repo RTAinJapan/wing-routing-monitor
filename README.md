@@ -108,6 +108,7 @@ src/
   electron/  Electron のエントリ。server を起動してウィンドウで開くだけ
   web/       画面 (React)。メーターは React を通さず requestAnimationFrame で直接描画
 sim/         開発用 WING シミュレータ
+build/       アプリのアイコン (icon.svg が元。scripts/make-icon.mjs で ico / png を作る)
 test/        ユニットテスト (仕様書の通信例をそのままテストデータにしている)
 ```
 

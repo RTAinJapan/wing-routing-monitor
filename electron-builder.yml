@@ -7,6 +7,8 @@ files:
   - package.json
   - "!dist/**/*.map"
 win:
+  # build/icon.svg から scripts/make-icon.mjs で作る
+  icon: build/icon.ico
   target:
     - portable
     - zip
