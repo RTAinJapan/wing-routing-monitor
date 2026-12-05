@@ -136,6 +136,23 @@ export const isEffectivelyMuted = (s: StripState | undefined): boolean => {
 	return s.mute === true;
 };
 
+/** ストリップの (DCA 込みの) フェーダーが -∞ か */
+export const isFaderDown = (s: StripState | undefined): boolean => {
+	if (!s) return false;
+	const db = s.effFader ?? s.fader;
+	return db !== null && db <= DB_FLOOR;
+};
+
+/**
+ * ポストフェーダーのセンド (POST / GRP) が、入力元のフェーダー -∞ で止まっているか。
+ * 例: 実機では BUS1 のフェーダーが -∞ のため、BUS1 → MAIN (POST) は設定だけで流れていなかった。
+ * PRE のセンドはフェーダーに関係なく流れるので false
+ */
+export const isBlockedByFader = (
+	src: StripState | undefined,
+	send: SendInfo,
+): boolean => (send.tap === "POST" || send.tap === "GRP") && isFaderDown(src);
+
 const maxDb = (a: number, b: number) => (a > b ? a : b);
 
 /**
@@ -145,6 +162,7 @@ const maxDb = (a: number, b: number) => (a > b ? a : b);
  * - POST / GRP: チャンネル出力メーター (ポストフェーダー) + センドレベル
  * - PRE       : チャンネル入力メーター + センドレベル (EQ・ダイナミクス前なので目安)
  * - ミュート中は pre always on のセンド以外は流れないものとみなす
+ * - 入力元のフェーダーが -∞ なら POST / GRP のセンドは流れない
  *
  * あくまで「光らせる」ための目安で、厳密なバス入力レベルではない。
  */
@@ -155,6 +173,7 @@ export const estimateFlowDb = (
 ): number | null => {
 	if (!send.active || !meter) return null;
 	if (isEffectivelyMuted(src) && !send.preAlwaysOn) return null;
+	if (isBlockedByFader(src, send)) return null;
 	const base =
 		send.tap === "PRE" ? maxDb(meter[0], meter[1]) : maxDb(meter[2], meter[3]);
 	const db = base + send.level;

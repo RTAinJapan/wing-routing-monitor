@@ -3,6 +3,7 @@ import {
 	dbToFader,
 	estimateFlowDb,
 	formatDb,
+	isBlockedByFader,
 	isEffectivelyMuted,
 	resolveSend,
 	type SendInfo,
@@ -238,6 +239,11 @@ const sendTitle = (title: string, send: SendInfo, src?: StripState) => {
 	];
 	if (send.preAlwaysOn) lines.push("pre always on (ミュートでも送られる)");
 	if (isEffectivelyMuted(src)) lines.push("入力側がミュート中");
+	if (isBlockedByFader(src, send)) {
+		lines.push(
+			"入力側のフェーダーが -∞ のため、ポストフェーダーのセンドは流れない",
+		);
+	}
 	return lines.join("\n");
 };
 
@@ -258,7 +264,9 @@ const Cell = memo(function Cell({
 	const barRef = useRef<HTMLDivElement>(null);
 	const last = useRef({flow: -1, bar: -1});
 	const srcMuted = isEffectivelyMuted(src);
-	const blocked = srcMuted && !send.preAlwaysOn;
+	const mutedBlocked = srcMuted && !send.preAlwaysOn;
+	const faderBlocked = isBlockedByFader(src, send);
+	const blocked = mutedBlocked || faderBlocked;
 	// 再描画で DOM が差し替わり得るので、描画のたびにキャッシュを捨てて次フレームで書き直す
 	useLayoutEffect(() => {
 		last.current = {flow: -1, bar: -1};
@@ -319,7 +327,11 @@ const Cell = memo(function Cell({
 					{send.preAlwaysOn ? "*" : ""}
 				</span>
 				<span className='cell-lvl'>{formatDb(send.level)}</span>
-				{blocked && <span className='cell-muted'>MUTE</span>}
+				{mutedBlocked ? (
+					<span className='cell-muted'>MUTE</span>
+				) : faderBlocked ? (
+					<span className='cell-muted'>FDR -∞</span>
+				) : null}
 			</div>
 			<div className='cell-level-bar'>
 				<div style={{width: `${dbToFader(send.level) * 100}%`}} />

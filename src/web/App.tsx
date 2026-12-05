@@ -87,7 +87,7 @@ const Legend = () => (
 		</span>
 		<span className='legend-item'>
 			<span className='lg lg-blocked' />
-			設定はあるが入力がミュート
+			設定はあるが入力がミュート / フェーダー -∞
 		</span>
 		<span className='legend-item'>
 			<span className='lg lg-off' />
@@ -116,6 +116,13 @@ export const App = () => {
 		return () => clearInterval(id);
 	}, []);
 
+	// アプリ名とバージョンはウィンドウのタイトルバー (ブラウザではタブ) に出し、画面内には書かない
+	useEffect(() => {
+		document.title = version
+			? `WING Routing Monitor v${version}`
+			: "WING Routing Monitor";
+	}, [version]);
+
 	useEffect(() => {
 		if (config && !config.wing.address) setSettingsOpen(true);
 		// 初回の設定読込時のみ
@@ -125,10 +132,6 @@ export const App = () => {
 	return (
 		<div className='app'>
 			<header className='topbar'>
-				<h1>
-					WING Routing Monitor
-					{version && <span className='app-version'>v{version}</span>}
-				</h1>
 				<StatusBar status={status} now={now} />
 				<div className='topbar-spacer' />
 				<span
