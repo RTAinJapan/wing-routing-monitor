@@ -130,12 +130,11 @@ test/        ユニットテスト (仕様書の通信例をそのままテス�
 ### 実機で未確認の点
 
 nodecg 側 ([rtainjapan-layouts の `src/extension/wing.ts`](https://github.com/RTAinJapan/rtainjapan-layouts/blob/master/src/extension/wing.ts)) で「メーター要求の手順」と「`$mute` / `$fdr` の読み出し」を、
-2026-12-05 の実機調査 (FW 2.0) でノードダンプの形式・経路の構成・名前なしストリップの `name` が空文字になることを確認した (詳細は [docs/wing-protocol.md](docs/wing-protocol.md))。
+2026-12-05 の実機調査 (FW 2.0) でノードダンプの形式・経路の構成・名前なしストリップの `name` が空文字になること・複数種別をまとめたメーター要求を確認した (詳細は [docs/wing-protocol.md](docs/wing-protocol.md))。
 以下は仕様書ベースで、実機ではまだ確認していない。
 
 - メーターの "output" がポストフェーダー (ミュート後) の値であること
-- 複数種別 (ch + bus + main …) を 1 つのメーター要求にまとめられること (仕様書には「複数の type/index を並べられる」とある)
 - `$mute` の値 2 の意味 (現状は 0 以外をミュートとして扱っている)
-- BUS9〜16 のメーターが行見出しで動くこと
+- 音があるときに BUS9〜16 のメーターと流入表示 (緑枠) が動くこと (無音時の受信までは確認済み)
 
 挙動が違った場合は、`src/wing/client.ts` (取得) と `src/shared/routing.ts` (解釈) を直し、[docs/wing-protocol.md](docs/wing-protocol.md) の確認状況を更新する。実機で最初に確かめる手順は [docs/design.md](docs/design.md#実機で最初に確かめること)。
