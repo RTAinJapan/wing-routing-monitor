@@ -1,6 +1,15 @@
 import path from "node:path";
-import {app, BrowserWindow, Menu, shell, dialog} from "electron";
+import {
+	app,
+	BrowserWindow,
+	Menu,
+	Tray,
+	nativeImage,
+	shell,
+	dialog,
+} from "electron";
 import {startServer, type RunningServer} from "../server/server";
+import type {AppConfig} from "../shared/types";
 
 /**
  * Electron のエントリ。中身は src/server/server.ts をそのまま起動して、
@@ -14,6 +23,57 @@ if (!app.requestSingleInstanceLock()) {
 
 let server: RunningServer | null = null;
 let win: BrowserWindow | null = null;
+let tray: Tray | null = null;
+/** 設定「最小化したらタスクトレイに入れる」 */
+let minimizeToTray = false;
+
+const webDir = path.join(__dirname, "../../web");
+
+/** ウィンドウを前面に戻す (トレイから / 多重起動時) */
+const showWindow = () => {
+	if (!win) return;
+	win.show();
+	if (win.isMinimized()) win.restore();
+	win.focus();
+};
+
+const createTray = () => {
+	// Windows は ico を渡すと表示倍率に合ったサイズが使われる
+	const icon = nativeImage.createFromPath(
+		path.join(webDir, process.platform === "win32" ? "icon.ico" : "icon.png"),
+	);
+	const t = new Tray(icon);
+	t.setToolTip("WING Routing Monitor");
+	t.setContextMenu(
+		Menu.buildFromTemplate([
+			{label: "ウィンドウを表示", click: showWindow},
+			{
+				label: "ブラウザで開く",
+				click: () => server && void shell.openExternal(server.url),
+			},
+			{type: "separator"},
+			{label: "終了", click: () => app.quit()},
+		]),
+	);
+	t.on("click", showWindow);
+	return t;
+};
+
+/**
+ * デスクトップ用の設定を反映する。起動時と、画面から設定を保存したときに呼ぶ。
+ * トレイのアイコンは設定が ON の間だけ出す。
+ */
+const applyDesktopConfig = (config: AppConfig) => {
+	minimizeToTray = config.desktop.minimizeToTray;
+	if (minimizeToTray) {
+		tray ??= createTray();
+	} else {
+		tray?.destroy();
+		tray = null;
+		// トレイに入ったまま OFF にされたら、戻す手段が無くなるので表示する
+		if (win && !win.isVisible()) showWindow();
+	}
+};
 
 const createWindow = (url: string) => {
 	win = new BrowserWindow({
@@ -36,16 +96,17 @@ const createWindow = (url: string) => {
 		return {action: "deny"};
 	});
 	void win.loadURL(url);
+	// 設定が ON なら、最小化したウィンドウを隠してタスクバーから消す (トレイから戻す)
+	win.on("minimize", () => {
+		if (minimizeToTray && tray) win?.hide();
+	});
 	win.on("closed", () => {
 		win = null;
 	});
 };
 
 app.on("second-instance", () => {
-	if (win) {
-		if (win.isMinimized()) win.restore();
-		win.focus();
-	}
+	showWindow();
 });
 
 app.whenReady().then(async () => {
@@ -78,9 +139,12 @@ app.whenReady().then(async () => {
 	try {
 		server = await startServer({
 			configPath: path.join(app.getPath("userData"), "config.json"),
-			staticDir: path.join(__dirname, "../../web"),
+			staticDir: webDir,
+			desktopApp: true,
+			onConfigChange: applyDesktopConfig,
 		});
 		createWindow(server.url);
+		applyDesktopConfig(server.getConfig());
 	} catch (err) {
 		dialog.showErrorBox(
 			"WING Routing Monitor",

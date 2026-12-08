@@ -28,6 +28,7 @@ export const createDefaultConfig = (): AppConfig => ({
 	},
 	server: {port: 17880, lanAccess: false},
 	display: {signalThresholdDb: -50, cellWidth: 68},
+	desktop: {minimizeToTray: false},
 	rows: [],
 	columns: [],
 });
@@ -59,6 +60,7 @@ export const normalizeConfig = (input: unknown): AppConfig => {
 	const w = isObj(input["wing"]) ? input["wing"] : {};
 	const s = isObj(input["server"]) ? input["server"] : {};
 	const d = isObj(input["display"]) ? input["display"] : {};
+	const dt = isObj(input["desktop"]) ? input["desktop"] : {};
 
 	const usedIds = new Set<string>();
 	const uniqueId = (raw: unknown, prefix: string) => {
@@ -135,6 +137,9 @@ export const normalizeConfig = (input: unknown): AppConfig => {
 				0,
 			),
 			cellWidth: num(d["cellWidth"], def.display.cellWidth, 40, 200),
+		},
+		desktop: {
+			minimizeToTray: bool(dt["minimizeToTray"], def.desktop.minimizeToTray),
 		},
 		rows: Array.isArray(input["rows"]) ? rows : def.rows,
 		columns: Array.isArray(input["columns"]) ? columns : def.columns,

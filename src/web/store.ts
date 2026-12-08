@@ -22,6 +22,8 @@ export type AppState = {
 	} | null;
 	configError: string | null;
 	version: string;
+	/** サーバがデスクトップアプリの中で動いているか (デスクトップ用の設定を出すか) */
+	desktopApp: boolean;
 	/**
 	 * 「WING から取り込む」で読んだ名前 (stripKey → 名前)。
 	 * 取り込みで増えた行はポーリングが始まるまで strips に無いので、その間の表示に使う
@@ -37,6 +39,7 @@ let state: AppState = {
 	discovery: null,
 	configError: null,
 	version: "",
+	desktopApp: false,
 	scannedNames: {},
 };
 
@@ -73,6 +76,7 @@ const handle = (msg: ServerMessage) => {
 				strips,
 				status: msg.status,
 				version: msg.version,
+				desktopApp: msg.desktopApp,
 			});
 			break;
 		}

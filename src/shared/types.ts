@@ -89,10 +89,17 @@ export type DisplayConfig = {
 	cellWidth: number;
 };
 
+/** デスクトップアプリ (Electron) だけで使う設定。ブラウザで開いているときは効果なし */
+export type DesktopConfig = {
+	/** 最小化したらタスクバーから消してタスクトレイ (通知領域) に入れる */
+	minimizeToTray: boolean;
+};
+
 export type AppConfig = {
 	wing: WingConnectionConfig;
 	server: ServerConfig;
 	display: DisplayConfig;
+	desktop: DesktopConfig;
 	rows: RowDef[];
 	columns: ColumnDef[];
 };
@@ -180,6 +187,8 @@ export type ServerMessage =
 			strips: StripState[];
 			status: WingStatus;
 			version: string;
+			/** サーバがデスクトップアプリ (Electron) の中で動いているか */
+			desktopApp: boolean;
 	  }
 	| {type: "config"; config: AppConfig}
 	| {type: "strips"; strips: StripState[]}

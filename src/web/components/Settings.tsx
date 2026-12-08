@@ -163,6 +163,7 @@ const NumberField = ({
 
 const ConnectionTab = ({draft, setDraft}: DraftProps) => {
 	const discovery = useAppState((s) => s.discovery);
+	const desktopApp = useAppState((s) => s.desktopApp);
 	const w = draft.wing;
 	const setWing = (patch: Partial<AppConfig["wing"]>) =>
 		setDraft({...draft, wing: {...w, ...patch}});
@@ -281,6 +282,30 @@ const ConnectionTab = ({draft, setDraft}: DraftProps) => {
 					画面サーバの設定はアプリの再起動後に反映されます。
 				</p>
 			</section>
+			{desktopApp && (
+				<section>
+					<h3>デスクトップアプリ</h3>
+					<label className='check'>
+						<input
+							type='checkbox'
+							checked={draft.desktop.minimizeToTray}
+							onChange={(e) =>
+								setDraft({
+									...draft,
+									desktop: {...draft.desktop, minimizeToTray: e.target.checked},
+								})
+							}
+						/>
+						最小化したらタスクバーに出さず、タスクトレイ (通知領域) に入れる
+					</label>
+					<p className='field-note'>
+						トレイのアイコンをクリックするとウィンドウに戻ります。右クリックのメニューから「ブラウザで開く」「終了」もできます。
+						トレイに入れている間も WING
+						との通信と画面サーバは動き続けるので、ブラウザ (http://127.0.0.1:
+						{draft.server.port}/) からも見られます。保存するとすぐ反映されます。
+					</p>
+				</section>
+			)}
 		</div>
 	);
 };
