@@ -1,6 +1,7 @@
 import {useEffect, useState} from "react";
 import {looksLikeLegacyPreset} from "../shared/layout-import";
 import type {LinkState, WingStatus} from "../shared/types";
+import {ChannelSettingsView} from "./components/ChannelSettingsView";
 import {Matrix} from "./components/Matrix";
 import {Settings} from "./components/Settings";
 import {useAppState} from "./store";
@@ -109,6 +110,7 @@ export const App = () => {
 	const status = useAppState((s) => s.status);
 	const version = useAppState((s) => s.version);
 	const [settingsOpen, setSettingsOpen] = useState(false);
+	const [view, setView] = useState<"matrix" | "channels">("matrix");
 	const [now, setNow] = useState(Date.now());
 
 	useEffect(() => {
@@ -132,6 +134,26 @@ export const App = () => {
 	return (
 		<div className='app'>
 			<header className='topbar'>
+				<div className='view-switch' role='tablist'>
+					<button
+						type='button'
+						role='tab'
+						aria-selected={view === "matrix"}
+						className={view === "matrix" ? "active" : ""}
+						onClick={() => setView("matrix")}
+					>
+						センド表
+					</button>
+					<button
+						type='button'
+						role='tab'
+						aria-selected={view === "channels"}
+						className={view === "channels" ? "active" : ""}
+						onClick={() => setView("channels")}
+					>
+						チャンネル設定
+					</button>
+				</div>
 				<StatusBar status={status} now={now} />
 				<div className='topbar-spacer' />
 				<span
@@ -144,7 +166,7 @@ export const App = () => {
 					設定
 				</button>
 			</header>
-			<Legend />
+			{view === "matrix" && <Legend />}
 			{config && looksLikeLegacyPreset(config) && (
 				<div className='notice-bar'>
 					<span>
@@ -158,7 +180,11 @@ export const App = () => {
 				</div>
 			)}
 			{config ? (
-				<Matrix config={config} strips={strips} />
+				view === "matrix" ? (
+					<Matrix config={config} strips={strips} />
+				) : (
+					<ChannelSettingsView config={config} strips={strips} />
+				)
 			) : (
 				<p className='empty-hint'>サーバに接続中…</p>
 			)}

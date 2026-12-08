@@ -22,6 +22,7 @@ import {
 	childrenOf,
 	dumpOf,
 	leafOf,
+	sourceLeafOf,
 	stripKeyOf as key,
 	type ConsoleOptions,
 	type Strip,
@@ -66,6 +67,11 @@ osc.on("message", (msg, rinfo) => {
 			port: rinfo.port,
 			until: Date.now() + 10000,
 		};
+		return;
+	}
+	if (m.address.startsWith("/io/in/")) {
+		const a = sourceLeafOf(strips, m.address);
+		if (a) reply(rinfo, m.address, a);
 		return;
 	}
 	const match = /^\/(ch|aux|bus|main|mtx)\/(\d+)(?:\/(.+))?$/.exec(m.address);

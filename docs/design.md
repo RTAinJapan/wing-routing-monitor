@@ -41,6 +41,8 @@ wing-routing-monitor の設計判断と、手を入れるときの勘所。プ�
    - 送信は `enqueue()` で重複を除いてキューに積み、`pump()` が 2ms ごとに 8 パケットずつ送る
    - 任意で `/*S` イベント購読 (既定 OFF。他アプリと奪い合うため)
 3. 受信した値は `StripRecord.params` (ストリップ以下の相対パス → 文字列) に入れる。画面へは `send/…` `main/…` だけ送る
+   - ch / aux はダンプから入力まわりの設定も取り出して `settings` として送る (`src/shared/channel-settings.ts` の `extractChannelSettings`)。ゲイン / ファンタムはソース側なので、低速ポーリングで `/io/in/<grp>/<in>/{g,vph}` も読む
+   - チャンネル設定ビュー (`src/web/components/ChannelSettingsView.tsx`) は系統ごとに `markOutliers()` で多数派と違う値に印を付ける
 4. 変化したストリップだけを 50ms ごとにまとめて `strips` イベント → WebSocket で全画面へ
 5. メーターは TCP で要求し、UDP 受信を 33ms ごとにまとめて `meters` イベント → WebSocket
 6. 画面側

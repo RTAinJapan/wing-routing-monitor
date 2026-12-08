@@ -208,9 +208,10 @@ in.set.srcauto=0,altsrc=0,...,.conn.grp=LCL,in=1,...,..flt.lc=0,...,.clink=1,col
 
 ### 物理入出力 (I/O) (p.35〜)
 
-- 入力 (ソース): `/io/in/<grp>/<n>/{name,col,mute,g(gain),vph(phantom),mode(M/ST/M-S),…}`。`<grp>` は `LCL`, `AUX`, `A`/`B`/`C` (AES50), `SC` (StageConnect), `USB`, `CRD`, `MOD`, `PLAY`, `AES`, `USR`, `OSC`
+- 入力 (ソース): `/io/in/<grp>/<n>/{name,col,mute,g(gain),vph(phantom),mode(M/ST/M-S),…}`。チャンネル設定ビューで `g` と `vph` を読んでいる 📄 (実機未確認。応答が無ければ画面は「—」)。どのソースかはチャンネルのダンプの `in.conn.grp` / `in.conn.in` (実機 ch1 は `A` / `1`) ✅。`<grp>` は `LCL`, `AUX`, `A`/`B`/`C` (AES50), `SC` (StageConnect), `USB`, `CRD`, `MOD`, `PLAY`, `AES`, `USR`, `OSC`
 - 出力パッチ: `/io/out/<grp>/<n>/{grp,in}` — 物理出力 n に何を出すか。`grp` は入力グループに加えて `BUS`, `MAIN`, `MTX`, `SEND`, `MON` を取る
   - 「会場 PA の物理出力にどのバス/メインが出ているか」を確かめたいときはここを読む (未実装)
+- チャンネル側の入力まわりの設定 (実機 FW 2.0 の ch1 ダンプで確認 ✅): `in.set.trim` (トリム dB)、`in.set.inv` (位相)、`flt.lc` `flt.lcf` `flt.hc` `flt.hcf` (ロー / ハイカット。周波数は `100.2` `8k01` のような表示文字列)、`gate.on` `gate.thr`、`eq.on` と各バンドのゲイン `eq.lg` `eq.1g`〜`eq.4g` `eq.hg`、`dyn.on` `dyn.thr` `dyn.ratio` `dyn.gain`、`preins.on` `preins.ins` `postins.on` `postins.ins`
 - WING は「ソース (物理入力) → チャンネル」を分けて考える設計 (p.11)。名前・色・ミュート・メーターはソース側にもある
 
 ### その他
