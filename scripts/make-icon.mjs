@@ -1,7 +1,7 @@
 /**
  * build/icon.svg から build/icon.png (1024px) と build/icon.ico (16〜256px) を作る。
  * electron-builder は build/icon.ico を exe のアイコンに使う。
- * 画面のファビコン (src/web/public/icon.png) とウィンドウのアイコンも同じものを使う。
+ * 画面のファビコン (src/web/public/icon.png)・ウィンドウ・タスクトレイ (src/web/public/icon.ico) も同じものを使う。
  *
  * SVG の描画に Playwright (Chromium) を使う。プロジェクトの依存には入れていないので、
  * 手元に無ければ `npx -p playwright node scripts/make-icon.mjs` などで実行する。
@@ -64,6 +64,11 @@ fs.writeFileSync(
 fs.writeFileSync(path.join(root, "build/icon.png"), big);
 fs.mkdirSync(path.join(root, "src/web/public"), {recursive: true});
 fs.writeFileSync(path.join(root, "src/web/public/icon.png"), web);
+// Electron のタスクトレイ用 (Windows は ico を渡すと表示倍率に合ったサイズを選ぶ)
+fs.copyFileSync(
+	path.join(root, "build/icon.ico"),
+	path.join(root, "src/web/public/icon.ico"),
+);
 console.log(
 	"build/icon.ico, build/icon.png, src/web/public/icon.png を作りました",
 );

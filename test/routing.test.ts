@@ -169,3 +169,13 @@ test("isBlockedByFader: 入力元のフェーダー -∞ でポストフェー�
 		true,
 	);
 });
+
+test("normalizeConfig: desktop.minimizeToTray (以前の設定ファイルには無いので既定 OFF)", () => {
+	assert.deepEqual(createDefaultConfig().desktop, {minimizeToTray: false});
+	const old = normalizeConfig({wing: {address: "192.168.10.107"}});
+	assert.equal(old.desktop.minimizeToTray, false);
+	const on = normalizeConfig({desktop: {minimizeToTray: true}});
+	assert.equal(on.desktop.minimizeToTray, true);
+	const bad = normalizeConfig({desktop: "yes"});
+	assert.equal(bad.desktop.minimizeToTray, false);
+});

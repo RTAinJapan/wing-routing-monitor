@@ -26,11 +26,16 @@ export type ServerOptions = {
 	port?: number;
 	host?: string;
 	log?: (msg: string) => void;
+	/** デスクトップアプリ (Electron) から起動したとき true。画面にデスクトップ用の設定を出す */
+	desktopApp?: boolean;
+	/** 画面から設定が保存されたときに呼ぶ (Electron がトレイの設定を反映するため) */
+	onConfigChange?: (config: AppConfig) => void;
 };
 
 export type RunningServer = {
 	url: string;
 	port: number;
+	getConfig: () => AppConfig;
 	close: () => Promise<void>;
 };
 
@@ -135,6 +140,7 @@ export const startServer = async (
 			strips: [...strips.values()],
 			status: client.getStatus(),
 			version: VERSION,
+			desktopApp: opts.desktopApp ?? false,
 		});
 		ws.on("message", (raw) => {
 			let msg: ClientMessage;
@@ -152,6 +158,7 @@ export const startServer = async (
 					if (prevWing !== JSON.stringify(next.wing)) strips.clear();
 					client.updateConfig(next);
 					broadcast({type: "config", config: next});
+					opts.onConfigChange?.(next);
 					log("設定を保存しました");
 				} catch (err) {
 					send(ws, {type: "configError", message: (err as Error).message});
@@ -207,6 +214,7 @@ export const startServer = async (
 	return {
 		url,
 		port,
+		getConfig: () => config,
 		close: async () => {
 			client.stop();
 			for (const ws of wss.clients) ws.terminate();
