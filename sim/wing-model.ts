@@ -110,9 +110,97 @@ export type Strip = {
 	busmode: "PRE" | "POST";
 	main: Send[]; // 1..4 (ch / aux / bus)
 	send: Record<string, Send>; // ch/aux: "1".."16"、bus: "1".."8","MX1".."MX8"、main: "MX1".."MX8"
+	/** ch / aux の入力まわりの設定 (チャンネル設定ビュー確認用) */
+	proc?: Proc;
 	/** シミュレーション用の信号の性質 */
 	signal: "speech" | "music" | "crowd" | "none";
 	level: number; // 入力の基準レベル dBFS
+};
+
+/** ch / aux の入力まわりの設定と、つながっている入力ソースのゲイン / ファンタム */
+export type Proc = {
+	grp: string;
+	in: number;
+	gain: number;
+	vph: number;
+	trim: number;
+	inv: number;
+	lc: number;
+	lcf: string;
+	hc: number;
+	hcf: string;
+	gate: number;
+	gateThr: number;
+	eq: number;
+	/** ゲインを動かしている EQ バンド (例 {"1g": -1.1}) */
+	eqGains: Record<string, number>;
+	dyn: number;
+	dynThr: number;
+	dynRatio: string;
+	dynGain: number;
+};
+
+const PROC_OFF: Omit<Proc, "grp" | "in"> = {
+	gain: 0,
+	vph: 0,
+	trim: 0,
+	inv: 0,
+	lc: 0,
+	lcf: "100.2",
+	hc: 0,
+	hcf: "8k01",
+	gate: 0,
+	gateThr: -53.5,
+	eq: 0,
+	eqGains: {},
+	dyn: 0,
+	dynThr: -27.5,
+	dynRatio: "2.0",
+	dynGain: 6,
+};
+
+/**
+ * 系統ごとの基本設定。HS は実機 ch1 (HS A1) のダンプと同じ値
+ * (ローカット 100.2 / ハイカット 8k01 / ゲート -53.5 / EQ 1 バンド / コンプ -27.5, 2.0)
+ */
+const procFor = (kind: StripKind, index: number, name: string): Proc => {
+	const src =
+		kind === "aux"
+			? {grp: "AUX", in: index}
+			: index <= 32
+				? {grp: "A", in: index}
+				: {grp: "LCL", in: index - 32};
+	if (name.startsWith("HS ")) {
+		return {
+			...PROC_OFF,
+			...src,
+			gain: 32,
+			vph: 1,
+			lc: 1,
+			hc: 1,
+			gate: 1,
+			eq: 1,
+			eqGains: {"1g": -1.1},
+			dyn: 1,
+		};
+	}
+	if (name.startsWith("MIC ")) {
+		return {...PROC_OFF, ...src, gain: 38, lc: 1, eq: 1, dyn: 1};
+	}
+	return {...PROC_OFF, ...src};
+};
+
+/**
+ * 現場の調整で少しずつずれていった状態を再現するための差分 (チャンネル設定ビューの確認用)。
+ * 実機データには無い、シミュレータだけの値
+ */
+const PROC_DRIFT: Record<string, Partial<Proc>> = {
+	"ch:2": {vph: 0}, // HS A2: +48V が切れている
+	"ch:3": {trim: 6}, // HS A3: トリムで持ち上げている
+	"ch:14": {eq: 0}, // HS B2: EQ が OFF
+	"ch:16": {gate: 0, gain: 44}, // HS B4: ゲート OFF・ゲインが高い
+	"ch:18": {lc: 0}, // MIC B6: ローカットが OFF
+	"ch:26": {trim: -4}, // GAME A2: トリムで下げている
 };
 
 export const COUNTS: Record<StripKind, number> = {
@@ -198,6 +286,12 @@ export const buildConsole = (
 		const s = strips.get(stripKeyOf(f.kind, f.index));
 		if (!s) continue;
 		s.name = f.name;
+		if (f.kind === "ch" || f.kind === "aux") {
+			s.proc = {
+				...procFor(f.kind, f.index, f.name),
+				...PROC_DRIFT[stripKeyOf(f.kind, f.index)],
+			};
+		}
 		s.mute = f.mute;
 		s.fdr = f.fdr;
 		if (f.busmode) s.busmode = f.busmode;
@@ -264,15 +358,18 @@ export const dumpOf = (s: Strip): string => {
 	const parts: string[] = [];
 	switch (s.kind) {
 		case "ch":
-		case "aux":
+		case "aux": {
+			const p = s.proc ?? procFor(s.kind, s.index, s.name);
+			const band = (b: string) => (p.eqGains[b] ?? 0).toFixed(1);
 			parts.push(
-				"in.set.srcauto=0,altsrc=0,inv=0,trim=0.0,bal=0.0,dlymode=M,dly=0.0,dlyon=0",
-				`.conn.grp=${s.kind === "ch" ? "A" : "AUX"},in=${s.index},altgrp=OFF,altin=1`,
-				"..flt.lc=1,lcf=100.2,hc=1,hcf=8k01,tf=0,mdl=TILT,tilt=0.00",
+				`in.set.srcauto=0,altsrc=0,inv=${p.inv},trim=${p.trim.toFixed(1)},bal=0.0,dlymode=M,dly=0.0,dlyon=0`,
+				`.conn.grp=${p.grp},in=${p.in},altgrp=OFF,altin=1`,
+				`..flt.lc=${p.lc},lcf=${p.lcf},hc=${p.hc},hcf=${p.hcf},tf=0,mdl=TILT,tilt=0.00`,
 				`.clink=0,${head},${mf},solosafe=0,mon=A,proc=GEDI,ptap=PFL`,
 				"peq.on=0,1g=0.0,1f=100,1q=1.00",
-				".gate.on=0,mdl=GATE,thr=-53.5,range=40.0,ratio='1:3'",
-				".dyn.on=0,mdl=COMP,ratio=2.0",
+				`.gate.on=${p.gate},mdl=GATE,thr=${p.gateThr.toFixed(1)},range=40.0,ratio='1:3'`,
+				`.eq.on=${p.eq},mdl=STD,mix=100,lg=${band("lg")},lf=80.2,1g=${band("1g")},1f=173.2,2g=${band("2g")},2f=268.6,3g=${band("3g")},3f=1k13,4g=${band("4g")},4f=4k02,hg=${band("hg")},hf=12k00`,
+				`.dyn.on=${p.dyn},mdl=COMP,mix=100,gain=${p.dynGain.toFixed(1)},thr=${p.dynThr.toFixed(1)},ratio=${p.dynRatio}`,
 				".preins.on=0,ins=NONE",
 				mainPart(s),
 				sendPart(s, ".."),
@@ -280,6 +377,7 @@ export const dumpOf = (s: Strip): string => {
 				".tags=",
 			);
 			break;
+		}
 		case "bus":
 			parts.push(
 				"in.set.inv=0,trim=0.0,bal=0.0",
@@ -311,6 +409,35 @@ export const dumpOf = (s: Strip): string => {
 			break;
 	}
 	return parts.join(",") + ",";
+};
+
+/**
+ * 入力ソースのゲイン / ファンタム `/io/in/<grp>/<in>/{g,vph}`。
+ * そのソースにつながっているチャンネルの proc から返す。無ければ null (応答しない)
+ */
+export const sourceLeafOf = (
+	strips: Map<string, Strip>,
+	address: string,
+): OscOutArg[] | null => {
+	const m = /^\/io\/in\/([^/]+)\/(\d+)\/(g|vph)$/.exec(address);
+	if (!m) return null;
+	for (const s of strips.values()) {
+		const p = s.proc;
+		if (!p || p.grp !== m[1] || p.in !== Number(m[2])) continue;
+		if (m[3] === "g") {
+			return [
+				{type: "s", value: p.gain.toFixed(1)},
+				{type: "f", value: 0.5},
+				{type: "f", value: p.gain},
+			];
+		}
+		return [
+			{type: "s", value: String(p.vph)},
+			{type: "f", value: p.vph},
+			{type: "i", value: p.vph},
+		];
+	}
+	return null;
 };
 
 /** ノードを引数なしで読んだときの子一覧 (ch は実機 FW 2.0 の `/ch/1` と同じ) */

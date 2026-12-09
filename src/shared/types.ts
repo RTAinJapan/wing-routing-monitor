@@ -1,3 +1,5 @@
+import type {ChannelSettings} from "./channel-settings";
+
 /**
  * サーバ (Node / Electron main) と画面 (web) で共有する型。
  * ここに置くものは Node API にも DOM にも依存させないこと。
@@ -125,6 +127,8 @@ export type StripState = {
 	/** DCA 込みの実効フェーダー ($fdr) */
 	effFader: number | null;
 	params: Record<string, string>;
+	/** ch / aux のみ: 入力まわりの設定 (チャンネル設定ビュー用)。ダンプ受信前は null */
+	settings?: ChannelSettings | null;
 	/**
 	 * ノードダンプを 1 回以上受け取ったか。true のとき、params に `<経路>/on` が無い経路は
 	 * この WING (ファームウェア) には存在しないとみなす (例: FW 2.0 の ch → MATRIX)

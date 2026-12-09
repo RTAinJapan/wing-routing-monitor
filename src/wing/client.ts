@@ -15,6 +15,13 @@ import {
 import {decodeOsc, encodeOsc, oscValueString, type OscMessage} from "./osc";
 import {parseNodeDump} from "./node-dump";
 import {
+	extractChannelSettings,
+	parseSourceReply,
+	sourceAddresses,
+	sourceKey,
+	type ChannelSettings,
+} from "../shared/channel-settings";
+import {
 	NameScan,
 	parseChildList,
 	scanRequests,
@@ -67,6 +74,8 @@ type StripRecord = {
 	effFader: number | null;
 	updatedAt: number;
 	dumpLoaded: boolean;
+	/** ch / aux の入力まわりの設定 (ゲイン / ファンタムは sources から補う) */
+	settings: ChannelSettings | null;
 	lastSerialized: string;
 };
 
@@ -77,6 +86,11 @@ export class WingClient extends EventEmitter {
 	private targets: MeterTarget[] = [];
 	private watched = new Set<string>();
 	private strips = new Map<string, StripRecord>();
+	/** 入力ソース (`/io/in/<grp>/<in>`) のゲイン / ファンタム。キーは "A:1" */
+	private sources = new Map<
+		string,
+		{gain: number | null; phantom: boolean | null}
+	>();
 
 	private osc: dgram.Socket | null = null;
 	private meterSock: dgram.Socket | null = null;
@@ -275,6 +289,7 @@ export class WingClient extends EventEmitter {
 
 		this.strips.clear();
 		this.sourceNames = null;
+		this.sources.clear();
 		this.patchStatus({
 			address: cfg.address,
 			osc: cfg.address ? "waiting" : "disabled",
@@ -431,6 +446,11 @@ export class WingClient extends EventEmitter {
 				this.enqueue(`${base}/$name`);
 				this.enqueue(`${base}/$col`);
 			}
+			// チャンネル設定ビュー用: つながっている入力ソースのゲイン / ファンタム
+			const rec = this.strips.get(stripKey(t.kind, t.index));
+			for (const a of sourceAddresses(rec?.settings?.source ?? null)) {
+				this.enqueue(a);
+			}
 		}
 	}
 
@@ -486,6 +506,21 @@ export class WingClient extends EventEmitter {
 			}
 		}
 
+		if (m.address.startsWith("/io/in/")) {
+			const v = oscValueString(m);
+			const r = v === undefined ? null : parseSourceReply(m.address, v);
+			if (!r) return;
+			const cur = this.sources.get(r.key) ?? {gain: null, phantom: null};
+			const next = {...cur, [r.field]: r.value};
+			if (next.gain === cur.gain && next.phantom === cur.phantom) return;
+			this.sources.set(r.key, next);
+			for (const rec of this.strips.values()) {
+				const src = rec.settings?.source;
+				if (src && sourceKey(src) === r.key) this.markDirty(rec);
+			}
+			return;
+		}
+
 		const match = STRIP_ADDR.exec(m.address);
 		if (!match) return;
 		const kind = match[1] as StripKind;
@@ -507,6 +542,9 @@ export class WingClient extends EventEmitter {
 			}
 			rec.params = params;
 			rec.dumpLoaded = true;
+			if (kind === "ch" || kind === "aux") {
+				rec.settings = extractChannelSettings(flat);
+			}
 			if ("name" in flat) rec.name = flat["name"] ?? "";
 			if ("col" in flat) rec.color = toInt(flat["col"]);
 			if ("mute" in flat) rec.mute = toInt(flat["mute"]) === 1;
@@ -608,6 +646,7 @@ export class WingClient extends EventEmitter {
 				effFader: null,
 				updatedAt: 0,
 				dumpLoaded: false,
+				settings: null,
 				lastSerialized: "",
 			};
 			this.strips.set(key, rec);
@@ -626,9 +665,15 @@ export class WingClient extends EventEmitter {
 			fader: r.fader,
 			effFader: r.effFader,
 			params: r.params,
+			settings: r.settings && this.withSource(r.settings),
 			dumpLoaded: r.dumpLoaded,
 			updatedAt: r.updatedAt,
 		};
+	}
+
+	private withSource(s: ChannelSettings): ChannelSettings {
+		const src = s.source ? this.sources.get(sourceKey(s.source)) : undefined;
+		return src ? {...s, gain: src.gain, phantom: src.phantom} : s;
 	}
 
 	/** 変化があったストリップだけを 50ms 単位でまとめて通知 */

@@ -843,3 +843,103 @@ textarea.json {
 .file-button input {
 	display: none;
 }
+
+/* ---- 表示の切り替え (センド表 / チャンネル設定) ---- */
+.view-switch {
+	display: flex;
+}
+.view-switch button {
+	border-radius: 0;
+}
+.view-switch button:first-child {
+	border-radius: 6px 0 0 6px;
+}
+.view-switch button:last-child {
+	border-radius: 0 6px 6px 0;
+	border-left: none;
+}
+.view-switch button.active {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: #fff;
+}
+
+/* ---- チャンネル設定ビュー ---- */
+.chset-scroll {
+	flex: 1;
+	overflow: auto;
+	padding: 0 14px 24px;
+}
+.chset-note {
+	margin: 10px 0;
+	font-size: 11px;
+	color: var(--text-faint);
+}
+.chset {
+	border-collapse: separate;
+	border-spacing: 0;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+.chset thead th {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background: var(--panel);
+	color: var(--text-dim);
+	font-weight: 600;
+	text-align: left;
+	padding: 6px 10px;
+	border-bottom: 1px solid var(--line-strong);
+	white-space: nowrap;
+}
+.chset td,
+.chset tbody th {
+	padding: 4px 10px;
+	border-bottom: 1px solid var(--line);
+	white-space: nowrap;
+}
+.chset tbody th.chset-name {
+	position: relative;
+	text-align: left;
+	font-weight: 600;
+	padding-left: 14px;
+	min-width: 170px;
+}
+.chset-label {
+	margin-right: 8px;
+}
+.chset-sub {
+	font-size: 11px;
+	font-weight: normal;
+	color: var(--text-faint);
+}
+.chset-family th {
+	text-align: left;
+	padding: 14px 10px 4px;
+	font-size: 13px;
+	color: var(--text);
+	border-bottom: 1px solid var(--line-strong);
+}
+.chset-count {
+	margin-left: 8px;
+	font-size: 11px;
+	font-weight: normal;
+	color: var(--text-faint);
+}
+.chset td.off {
+	color: var(--text-faint);
+}
+.chset td.dev {
+	background: rgba(210, 153, 34, 0.22);
+	color: #f2cc60;
+	font-weight: 700;
+	box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.6);
+}
+.chset-src {
+	color: var(--text-dim);
+}
+.chset-muted {
+	color: #ff8a80;
+	font-weight: 700;
+}
