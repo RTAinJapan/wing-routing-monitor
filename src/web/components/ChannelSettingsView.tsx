@@ -75,16 +75,6 @@ export const ChannelSettingsView = ({
 		() => buildFamilies(config.columns, strips),
 		[config.columns, strips],
 	);
-	const total = families.reduce(
-		(n, fam) =>
-			n +
-			Object.values(fam.outliers).reduce(
-				(m, list) => m + list.filter(Boolean).length,
-				0,
-			),
-		0,
-	);
-
 	if (families.length === 0) {
 		return (
 			<p className='empty-hint'>
@@ -96,14 +86,9 @@ export const ChannelSettingsView = ({
 
 	return (
 		<div className='chset-scroll'>
-			<p className={total > 0 ? "chset-summary warn" : "chset-summary"}>
-				{total > 0
-					? `同じ系統の多くのチャンネルと違う設定が ${total} か所あります (黄色)。意図した設定か確かめてください。`
-					: "同じ系統のチャンネルどうしで、設定の食い違いは見つかっていません。"}
-				<span className='chset-note'>
-					系統 = 設定のグループ、無ければ名前から末尾の番号を除いたもの (例: HS
-					A1 → HS)。WING の設定は変更しません。
-				</span>
+			<p className='chset-note'>
+				黄色 = 同じ系統 (グループ、無ければ名前から末尾の番号を除いたもの)
+				の多くと違う値。マウスを乗せると多くのチャンネルの値が出ます。
 			</p>
 			<table className='chset'>
 				<thead>

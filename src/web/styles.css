@@ -870,17 +870,8 @@ textarea.json {
 	overflow: auto;
 	padding: 0 14px 24px;
 }
-.chset-summary {
-	margin: 12px 0;
-	color: var(--text-dim);
-	font-size: 13px;
-}
-.chset-summary.warn {
-	color: var(--warn);
-}
 .chset-note {
-	display: block;
-	margin-top: 2px;
+	margin: 10px 0;
 	font-size: 11px;
 	color: var(--text-faint);
 }
