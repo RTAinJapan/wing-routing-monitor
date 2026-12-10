@@ -3,8 +3,9 @@
  * 一覧で確かめるための処理。「チャンネル設定」ビューで使う。
  *
  * 取り方 (docs/wing-protocol.md):
- *   - ゲイン / ファンタム: チャンネルではなく入力ソース側 `/io/in/<grp>/<in>/{g,vph}`。
- *     どのソースかはチャンネルのダンプの `in.conn.grp` / `in.conn.in`
+ *   - ゲイン / ファンタム / 極性 / モノ・ステレオ: チャンネルではなく入力ソース側
+ *     `/io/in/<grp>/<in>/{g,vph,pol,mode}`。どのソースかはチャンネルのダンプの `in.conn.grp` / `in.conn.in`
+ *   - 極性はソースの `pol` とチャンネルの `in.set.inv` の 2 か所にあり、実際の極性は両者の XOR
  *   - それ以外: チャンネルのノードダンプ (`in.set.trim`, `flt.lc`, `gate.on`, `eq.on`, `dyn.on` …)
  */
 
@@ -17,9 +18,13 @@ export type ChannelSettings = {
 	gain: number | null;
 	/** ソースのファンタム電源 (+48V)。読めていなければ null */
 	phantom: boolean | null;
+	/** ソースの極性反転 (`pol`。卓では「P」「POL」)。読めていなければ null */
+	sourcePolarity: boolean | null;
+	/** ソースがステレオ (`mode` = `ST`) か。ST なら in と in+1 の 2 本。読めていなければ null */
+	sourceStereo: boolean | null;
 	/** チャンネルのトリム dB */
 	trim: number | null;
-	/** 位相反転 */
+	/** チャンネル側の極性反転 (`in.set.inv`) */
 	invert: boolean;
 	lowCut: {on: boolean; freq: string};
 	highCut: {on: boolean; freq: string};
@@ -56,6 +61,8 @@ export const extractChannelSettings = (
 		source: grp && grp !== "OFF" && inNo !== null ? {grp, in: inNo} : null,
 		gain: null,
 		phantom: null,
+		sourcePolarity: null,
+		sourceStereo: null,
 		trim: num(flat["in/set/trim"]),
 		invert: on(flat["in/set/inv"]),
 		lowCut: {on: on(flat["flt/lc"]), freq: flat["flt/lcf"] ?? ""},
@@ -79,26 +86,112 @@ export const extractChannelSettings = (
 	};
 };
 
-/** ソースのゲイン / ファンタムを読むアドレス。未接続なら空 */
+/** 入力ソース側で読む値 (`/io/in/<grp>/<in>/…`) */
+export type SourceInfo = {
+	gain: number | null;
+	phantom: boolean | null;
+	polarity: boolean | null;
+	stereo: boolean | null;
+};
+
+export const EMPTY_SOURCE_INFO: SourceInfo = {
+	gain: null,
+	phantom: null,
+	polarity: null,
+	stereo: null,
+};
+
+/**
+ * ソースのゲイン / ファンタム / 極性 / モードを読むアドレス。未接続なら空。
+ * CRD (SD カード) などゲイン / ファンタムの無いソースは `g` `vph` に応答しないが、`pol` `mode` はある
+ */
 export const sourceAddresses = (src: ChannelSource | null): string[] =>
 	src
-		? [`/io/in/${src.grp}/${src.in}/g`, `/io/in/${src.grp}/${src.in}/vph`]
+		? ["g", "vph", "pol", "mode"].map((l) => `/io/in/${src.grp}/${src.in}/${l}`)
 		: [];
 
-const SOURCE_ADDR = /^\/io\/in\/([^/]+)\/(\d+)\/(g|vph)$/;
+const SOURCE_ADDR = /^\/io\/in\/([^/]+)\/(\d+)\/(g|vph|pol|mode)$/;
 
-/** `/io/in/<grp>/<in>/{g,vph}` の応答を解釈する。対象外なら null */
+/**
+ * `/io/in/<grp>/<in>/{g,vph,pol,mode}` の応答 (oscValueString の値) を解釈する。対象外なら null。
+ * 実機 FW 2.0: g は `,sff "43.0" 0.948 43.0`、vph / pol は `,sfi "1" 1 1`、mode は `,s "ST"`
+ */
 export const parseSourceReply = (
 	address: string,
 	value: string,
-): {key: string; field: "gain" | "phantom"; value: number | boolean} | null => {
+): {key: string; patch: Partial<SourceInfo>} | null => {
 	const m = SOURCE_ADDR.exec(address);
 	if (!m) return null;
 	const key = `${m[1]}:${m[2]}`;
-	if (m[3] === "vph")
-		return {key, field: "phantom", value: Number(value) !== 0};
-	const db = num(value);
-	return db === null ? null : {key, field: "gain", value: db};
+	switch (m[3]) {
+		case "vph":
+			return {key, patch: {phantom: Number(value) !== 0}};
+		case "pol":
+			return {key, patch: {polarity: Number(value) !== 0}};
+		case "mode":
+			return {key, patch: {stereo: value.trim().toUpperCase() === "ST"}};
+		default: {
+			const db = num(value);
+			return db === null ? null : {key, patch: {gain: db}};
+		}
+	}
+};
+
+/** ソース側の値をチャンネルの設定に入れる */
+export const applySourceInfo = (
+	s: ChannelSettings,
+	info: SourceInfo | undefined,
+): ChannelSettings =>
+	info
+		? {
+				...s,
+				gain: info.gain,
+				phantom: info.phantom,
+				sourcePolarity: info.polarity,
+				sourceStereo: info.stereo,
+			}
+		: s;
+
+/** 入力元の表示。ステレオのソースは 2 本分 (例 "LCL 3/4") */
+export const sourceLabel = (s: ChannelSettings): string =>
+	s.source
+		? s.sourceStereo
+			? `${s.source.grp} ${s.source.in}/${s.source.in + 1}`
+			: `${s.source.grp} ${s.source.in}`
+		: "なし";
+
+/**
+ * フェーダーの表示。`fdr` (卓のフェーダー位置) と `$fdr` (DCA 込みの実効値) が違うときは両方出す。
+ * 例: CROWD は fdr -1.2 / DCA2 -17.6 → "-1.2 (DCA 込み -18.8)"
+ */
+export const faderLabel = (
+	fader: number | null,
+	effFader: number | null,
+	fmt: (db: number | null) => string,
+): string => {
+	// フェーダーが -∞ なら DCA に関係なく -∞ (`fdr` と `$fdr` は別の周期で読むので一瞬ずれることがある)
+	if (fader !== null && fader <= -144) return fmt(fader);
+	if (
+		fader !== null &&
+		effFader !== null &&
+		Math.abs(fader - effFader) >= 0.05
+	) {
+		return `${fmt(fader)} (DCA 込み ${fmt(effFader)})`;
+	}
+	return fmt(fader ?? effFader);
+};
+
+/** 実際の極性が反転しているか (ソースの pol XOR チャンネルの inv)。ソースの pol が不明なら inv だけで判断 */
+export const effectivePolarity = (s: ChannelSettings): boolean =>
+	(s.sourcePolarity ?? false) !== s.invert;
+
+/** 極性の表示。どちらで反転しているかが分かるようにする */
+export const polarityLabel = (s: ChannelSettings): string => {
+	const src = s.sourcePolarity === true;
+	if (src && s.invert) return "正 (ソースとチャンネルで二重反転)";
+	if (src) return "反転 (ソース)";
+	if (s.invert) return "反転 (チャンネル)";
+	return "正";
 };
 
 export const sourceKey = (src: ChannelSource) => `${src.grp}:${src.in}`;
@@ -157,8 +250,10 @@ const onOff = (b: boolean) => (b ? "ON" : "OFF");
 export type SettingField = {
 	id: string;
 	label: string;
-	/** 表示 (比べる) 値。読めていなければ null */
+	/** 表示する値。読めていなければ null */
 	value: (s: ChannelSettings) => string | null;
+	/** 系統の多数派と比べる値 (表示と違う基準で比べたいとき。無ければ value で比べる) */
+	compare?: (s: ChannelSettings) => string | null;
 	help: string;
 };
 
@@ -183,9 +278,10 @@ export const SETTING_FIELDS: SettingField[] = [
 	},
 	{
 		id: "invert",
-		label: "位相",
-		value: (s) => (s.invert ? "反転" : "正"),
-		help: "位相反転",
+		label: "極性",
+		value: polarityLabel,
+		compare: (s) => (effectivePolarity(s) ? "反転" : "正"),
+		help: "極性 (位相) 反転。ソースの POL とチャンネルの反転の両方を見る (両方 ON なら元に戻る)",
 	},
 	{
 		id: "lowCut",

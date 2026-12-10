@@ -15,11 +15,14 @@ import {
 import {decodeOsc, encodeOsc, oscValueString, type OscMessage} from "./osc";
 import {parseNodeDump} from "./node-dump";
 import {
+	EMPTY_SOURCE_INFO,
+	applySourceInfo,
 	extractChannelSettings,
 	parseSourceReply,
 	sourceAddresses,
 	sourceKey,
 	type ChannelSettings,
+	type SourceInfo,
 } from "../shared/channel-settings";
 import {
 	NameScan,
@@ -86,11 +89,8 @@ export class WingClient extends EventEmitter {
 	private targets: MeterTarget[] = [];
 	private watched = new Set<string>();
 	private strips = new Map<string, StripRecord>();
-	/** 入力ソース (`/io/in/<grp>/<in>`) のゲイン / ファンタム。キーは "A:1" */
-	private sources = new Map<
-		string,
-		{gain: number | null; phantom: boolean | null}
-	>();
+	/** 入力ソース (`/io/in/<grp>/<in>`) のゲイン / ファンタム / 極性 / モード。キーは "A:1" */
+	private sources = new Map<string, SourceInfo>();
 
 	private osc: dgram.Socket | null = null;
 	private meterSock: dgram.Socket | null = null;
@@ -510,9 +510,15 @@ export class WingClient extends EventEmitter {
 			const v = oscValueString(m);
 			const r = v === undefined ? null : parseSourceReply(m.address, v);
 			if (!r) return;
-			const cur = this.sources.get(r.key) ?? {gain: null, phantom: null};
-			const next = {...cur, [r.field]: r.value};
-			if (next.gain === cur.gain && next.phantom === cur.phantom) return;
+			const cur = this.sources.get(r.key) ?? EMPTY_SOURCE_INFO;
+			const next = {...cur, ...r.patch};
+			if (
+				(Object.keys(r.patch) as Array<keyof SourceInfo>).every(
+					(k) => next[k] === cur[k],
+				)
+			) {
+				return;
+			}
 			this.sources.set(r.key, next);
 			for (const rec of this.strips.values()) {
 				const src = rec.settings?.source;
@@ -672,8 +678,10 @@ export class WingClient extends EventEmitter {
 	}
 
 	private withSource(s: ChannelSettings): ChannelSettings {
-		const src = s.source ? this.sources.get(sourceKey(s.source)) : undefined;
-		return src ? {...s, gain: src.gain, phantom: src.phantom} : s;
+		return applySourceInfo(
+			s,
+			s.source ? this.sources.get(sourceKey(s.source)) : undefined,
+		);
 	}
 
 	/** 変化があったストリップだけを 50ms 単位でまとめて通知 */

@@ -1,18 +1,20 @@
 import {memo, useMemo} from "react";
 import {
 	SETTING_FIELDS,
+	faderLabel,
 	markOutliers,
 	nameFamily,
+	sourceLabel,
 	type ChannelSettings,
 } from "../../shared/channel-settings";
-import {isEffectivelyMuted} from "../../shared/routing";
+import {formatDb, isEffectivelyMuted} from "../../shared/routing";
 import {
 	stripKey,
 	type AppConfig,
 	type ColumnDef,
 	type StripState,
 } from "../../shared/types";
-import {faderText, wingColor} from "./widgets";
+import {wingColor} from "./widgets";
 
 /**
  * チャンネル設定ビュー: 入力 (横) に並べた ch / aux の入力まわりの設定を一覧にする。
@@ -55,7 +57,9 @@ const buildFamilies = (
 		const majority: Record<string, string | null> = {};
 		for (const f of SETTING_FIELDS) {
 			const r = markOutliers(
-				rows.map((row) => (row.settings ? f.value(row.settings) : null)),
+				rows.map((row) =>
+					row.settings ? (f.compare ?? f.value)(row.settings) : null,
+				),
 			);
 			outliers[f.id] = r.outlier;
 			majority[f.id] = r.majority;
@@ -100,7 +104,9 @@ export const ChannelSettingsView = ({
 								{f.label}
 							</th>
 						))}
-						<th title='DCA 込みのフェーダー'>フェーダー</th>
+						<th title='卓のフェーダー位置。DCA で変わっているときは括弧内に DCA 込みの値'>
+							フェーダー
+						</th>
 						<th>ミュート</th>
 					</tr>
 				</thead>
@@ -135,11 +141,7 @@ const FamilyRows = memo(function FamilyRows({fam}: {fam: Family}) {
 						</span>
 					</th>
 					<td className='chset-src'>
-						{row.settings?.source
-							? `${row.settings.source.grp} ${row.settings.source.in}`
-							: row.settings
-								? "なし"
-								: "…"}
+						{row.settings ? sourceLabel(row.settings) : "…"}
 					</td>
 					{SETTING_FIELDS.map((f) => {
 						const value = row.settings ? f.value(row.settings) : undefined;
@@ -151,7 +153,9 @@ const FamilyRows = memo(function FamilyRows({fam}: {fam: Family}) {
 								className={`${dev ? "dev" : ""} ${off ? "off" : ""}`}
 								title={
 									dev
-										? `同じ系統「${fam.name}」の多く: ${fam.majority[f.id]}`
+										? `同じ系統「${fam.name}」の多く: ${fam.majority[f.id]}${
+												f.compare ? " (実際の極性)" : ""
+											}`
 										: value === null
 											? "WING から読めていません"
 											: undefined
@@ -161,7 +165,11 @@ const FamilyRows = memo(function FamilyRows({fam}: {fam: Family}) {
 							</td>
 						);
 					})}
-					<td>{faderText(row.strip)}</td>
+					<td>
+						{row.strip
+							? faderLabel(row.strip.fader, row.strip.effFader, formatDb)
+							: "?"}
+					</td>
 					<td className={isEffectivelyMuted(row.strip) ? "chset-muted" : "off"}>
 						{isEffectivelyMuted(row.strip) ? "MUTE" : "—"}
 					</td>

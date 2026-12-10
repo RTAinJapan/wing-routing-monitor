@@ -329,7 +329,11 @@ setInterval(() => {
 	const crowd = get("ch", 34);
 	crowd.fdr = tick % 2 === 0 ? -144 : -1.2;
 	pushEvent("/ch/34/fdr", {type: "f", value: crowd.fdr});
-	pushEvent("/ch/34/$fdr", {type: "f", value: crowd.fdr});
+	// $fdr は DCA2 (-17.6) を足した値 (実機: fdr -1.2 → $fdr -18.8)
+	pushEvent("/ch/34/$fdr", {
+		type: "f",
+		value: crowd.fdr <= -144 ? -144 : crowd.fdr + crowd.dca,
+	});
 	// HS A3 (ch3) のミュートを切り替え
 	const a3 = get("ch", 3);
 	a3.mute = tick % 3 === 0 ? 1 : 0;

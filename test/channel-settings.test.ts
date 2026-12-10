@@ -8,9 +8,15 @@ import {
 	extractChannelSettings,
 	markOutliers,
 	nameFamily,
+	EMPTY_SOURCE_INFO,
+	applySourceInfo,
+	effectivePolarity,
+	faderLabel,
 	parseSourceReply,
 	sourceAddresses,
+	sourceLabel,
 } from "../src/shared/channel-settings";
+import {formatDb} from "../src/shared/routing";
 import {oscValueString} from "../src/wing/osc";
 import {
 	buildConsole,
@@ -39,6 +45,8 @@ test("extractChannelSettings: 実機 ch1 (HS A1) のダンプ", () => {
 	assert.deepEqual(sourceAddresses(s.source), [
 		"/io/in/A/1/g",
 		"/io/in/A/1/vph",
+		"/io/in/A/1/pol",
+		"/io/in/A/1/mode",
 	]);
 });
 
@@ -56,19 +64,111 @@ test("extractChannelSettings: 未接続 (OFF) とインサート", () => {
 	assert.deepEqual(s.inserts, ["PRE FX1", "POST FX3"]);
 });
 
-test("parseSourceReply: /io/in/<grp>/<in>/{g,vph}", () => {
-	assert.deepEqual(parseSourceReply("/io/in/A/1/g", "32.5"), {
-		key: "A:1",
-		field: "gain",
-		value: 32.5,
+test("parseSourceReply: 実機 FW 2.0 の /io/in/<grp>/<in>/{g,vph,pol,mode} の応答", () => {
+	// 実機の応答をそのまま oscValueString に通す
+	const val = (types: string, args: Array<string | number>) =>
+		oscValueString({address: "", types, args})!;
+	assert.deepEqual(
+		parseSourceReply("/io/in/A/1/g", val(",sff", ["43.0", 0.9484536, 43.0])),
+		{key: "A:1", patch: {gain: 43}},
+	);
+	assert.deepEqual(
+		parseSourceReply("/io/in/A/1/vph", val(",sfi", ["0", 0, 0])),
+		{key: "A:1", patch: {phantom: false}},
+	);
+	assert.deepEqual(
+		parseSourceReply("/io/in/A/1/pol", val(",sfi", ["1", 1, 1])),
+		{key: "A:1", patch: {polarity: true}},
+	);
+	assert.deepEqual(
+		parseSourceReply("/io/in/LCL/3/vph", val(",sfi", ["1", 1, 1])),
+		{key: "LCL:3", patch: {phantom: true}},
+	);
+	assert.deepEqual(parseSourceReply("/io/in/LCL/3/mode", val(",s", ["ST"])), {
+		key: "LCL:3",
+		patch: {stereo: true},
 	});
-	assert.deepEqual(parseSourceReply("/io/in/LCL/8/vph", "1"), {
-		key: "LCL:8",
-		field: "phantom",
-		value: true,
+	assert.deepEqual(parseSourceReply("/io/in/A/2/mode", "M"), {
+		key: "A:2",
+		patch: {stereo: false},
+	});
+	// CRD は g / vph に応答しないが pol はある
+	assert.deepEqual(parseSourceReply("/io/in/CRD/23/pol", "0"), {
+		key: "CRD:23",
+		patch: {polarity: false},
 	});
 	assert.equal(parseSourceReply("/io/in/A/1/name", "x"), null);
 	assert.equal(parseSourceReply("/ch/1/fdr", "0"), null);
+	assert.deepEqual(sourceAddresses({grp: "CRD", in: 23}), [
+		"/io/in/CRD/23/g",
+		"/io/in/CRD/23/vph",
+		"/io/in/CRD/23/pol",
+		"/io/in/CRD/23/mode",
+	]);
+});
+
+test("極性: ソースの pol とチャンネルの inv の XOR で比べ、どちらで反転しているかを表示する", () => {
+	const base = extractChannelSettings(parseNodeDump(ch1Dump));
+	const field = SETTING_FIELDS.find((f) => f.id === "invert")!;
+	const cases: Array<[boolean | null, boolean, string, string]> = [
+		// [ソース pol, チャンネル inv, 表示, 比べる値]
+		[true, false, "反転 (ソース)", "反転"], // 実機の HS / MIC
+		[false, false, "正", "正"],
+		[false, true, "反転 (チャンネル)", "反転"],
+		[true, true, "正 (ソースとチャンネルで二重反転)", "正"],
+		[null, false, "正", "正"], // pol を読めていない
+	];
+	for (const [pol, inv, label, cmp] of cases) {
+		const s = {...base, sourcePolarity: pol, invert: inv};
+		assert.equal(field.value(s), label, `pol=${pol} inv=${inv}`);
+		assert.equal(field.compare!(s), cmp, `pol=${pol} inv=${inv}`);
+		assert.equal(effectivePolarity(s), cmp === "反転");
+	}
+	// ソースで反転した HS 7 本 + どちらも反転していない 1 本 → 1 本だけが違う
+	const hs = [...Array(7).fill(true), false].map((pol) =>
+		field.compare!({...base, sourcePolarity: pol}),
+	);
+	assert.deepEqual(markOutliers(hs).outlier, [...Array(7).fill(false), true]);
+});
+
+test("applySourceInfo / sourceLabel: ステレオのソースは 2 本分を表示", () => {
+	const base = extractChannelSettings({
+		"in/conn/grp": "LCL",
+		"in/conn/in": "3",
+	});
+	assert.equal(sourceLabel(base), "LCL 3", "mode を読む前");
+	const st = applySourceInfo(base, {
+		gain: null,
+		phantom: true,
+		polarity: false,
+		stereo: true,
+	});
+	assert.equal(sourceLabel(st), "LCL 3/4");
+	assert.equal(st.phantom, true);
+	assert.equal(st.sourcePolarity, false);
+	assert.equal(
+		sourceLabel(applySourceInfo(base, {...EMPTY_SOURCE_INFO, stereo: false})),
+		"LCL 3",
+	);
+	assert.equal(
+		sourceLabel(extractChannelSettings({"in/conn/grp": "OFF"})),
+		"なし",
+	);
+});
+
+test("faderLabel: fdr と $fdr (DCA 込み) が違うときは両方出す", () => {
+	// 実機 CH34 CROWD: /ch/34/fdr ,sff "-1.2" 0.72 -1.2、/ch/34/$fdr ,sff "-18.8" 0.39 -18.8 (DCA2 -17.6)
+	assert.equal(faderLabel(-1.2, -18.8, formatDb), "-1.2 (DCA 込み -18.8)");
+	assert.equal(faderLabel(0, 0, formatDb), "0.0");
+	assert.equal(faderLabel(-1.2, null, formatDb), "-1.2", "$fdr 未取得");
+	assert.equal(faderLabel(null, -5, formatDb), "-5.0");
+	assert.equal(faderLabel(-144, -144, formatDb), "-∞");
+	assert.equal(
+		faderLabel(-144, -18.8, formatDb),
+		"-∞",
+		"フェーダーを下げた直後",
+	);
+	assert.equal(faderLabel(null, null, formatDb), "?");
 });
 
 test("nameFamily: 末尾の (英字) 番号を除いて系統にする", () => {
@@ -135,7 +235,19 @@ test("シミュレータ: ch1 の設定が実機ダンプと同じ・ソース�
 		types: "",
 		args: args.map((a) => a.value),
 	});
-	assert.deepEqual(parseSourceReply("/io/in/A/1/g", v!)?.value, 32);
+	assert.deepEqual(parseSourceReply("/io/in/A/1/g", v!)?.patch, {gain: 32});
+	// 実機と同じく HS のソースは極性反転、MUSIC (LCL 3) はステレオ
+	const sv = (addr: string) => {
+		const a = sourceLeafOf(sim, addr)!;
+		return parseSourceReply(
+			addr,
+			oscValueString({address: "", types: "", args: a.map((x) => x.value)})!,
+		)?.patch;
+	};
+	assert.deepEqual(sv("/io/in/A/1/pol"), {polarity: true});
+	assert.deepEqual(sv("/io/in/A/25/pol"), {polarity: false});
+	assert.deepEqual(sv("/io/in/LCL/3/mode"), {stereo: true});
+	assert.deepEqual(sv("/io/in/A/1/mode"), {stereo: false});
 	assert.equal(
 		sourceLeafOf(sim, "/io/in/A/99/g"),
 		null,
