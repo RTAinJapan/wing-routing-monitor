@@ -37,7 +37,7 @@ BEHRINGER WING の **出力先 (縦) × 入力チャンネル (横)** のセン�
 | 極性                    | ソース側 `/io/in/<grp>/<in>/pol` (卓の「POL」) とチャンネルの `in.set.inv`。「反転 (ソース)」「反転 (チャンネル)」のようにどちらで反転しているかを出し、系統の比較は実際の極性 (両者の XOR) で行う |
 | フェーダー              | `fdr`。DCA で変わっているときは `-1.2 (DCA 込み -18.8)` のように `$fdr` も出す                                                                                                                     |
 | ローカット / ハイカット | `flt.lc` `flt.lcf` / `flt.hc` `flt.hcf`                                                                                                                                                            |
-| ゲート / EQ / コンプ    | `gate.on` `gate.thr` / `eq.on` と動かしているバンドの数 / `dyn.on` `dyn.thr` `dyn.ratio`                                                                                                           |
+| ゲート / EQ / コンプ    | `gate.on` `gate.thr` / `eq.on` と動かしているバンドの数 (±0.5 dB 未満は数えない) / `dyn.on` `dyn.thr` `dyn.ratio`                                                                                  |
 | インサート              | `preins.on` / `postins.on`                                                                                                                                                                         |
 
 チャンネルは「系統」ごとにまとめる。系統は設定のグループ、無ければ名前から末尾の番号を除いたもの (例: `HS A1` → `HS`、`REMOTE MIC B5` → `REMOTE MIC`)。

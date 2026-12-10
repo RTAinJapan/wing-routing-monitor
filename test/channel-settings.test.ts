@@ -50,6 +50,20 @@ test("extractChannelSettings: 実機 ch1 (HS A1) のダンプ", () => {
 	]);
 });
 
+test("extractChannelSettings: EQ は ±0.5 dB 未満のバンドを数えない", () => {
+	const eq = (gains: Record<string, string>) =>
+		extractChannelSettings(
+			Object.fromEntries([
+				["eq/on", "1"],
+				...Object.entries(gains).map(([b, g]) => [`eq/${b}`, g]),
+			]),
+		).eq.adjusted;
+	// 実機 GAME A1: L バンドだけ -0.1 dB
+	assert.equal(eq({lg: "-0.1", "1g": "0.0", hg: "0.0"}), 0);
+	assert.equal(eq({lg: "-0.5", "1g": "0.4"}), 1);
+	assert.equal(eq({lg: "-1.1", "2g": "+3.0", hg: "0.6"}), 3);
+});
+
 test("extractChannelSettings: 未接続 (OFF) とインサート", () => {
 	const s = extractChannelSettings({
 		"in/conn/grp": "OFF",

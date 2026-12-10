@@ -29,7 +29,7 @@ export type ChannelSettings = {
 	lowCut: {on: boolean; freq: string};
 	highCut: {on: boolean; freq: string};
 	gate: {on: boolean; thr: number | null};
-	/** EQ。adjusted = ゲインが 0 でないバンドの数 */
+	/** EQ。adjusted = ゲインを ±EQ_ADJUST_THRESHOLD_DB 以上動かしているバンドの数 */
 	eq: {on: boolean; adjusted: number};
 	dyn: {on: boolean; thr: number | null; ratio: string; gain: number | null};
 	/** ON になっているインサート (例 "PRE FX1") */
@@ -46,6 +46,12 @@ const num = (v: string | undefined): number | null => {
 const on = (v: string | undefined) => v === "1";
 
 const EQ_BANDS = ["lg", "1g", "2g", "3g", "4g", "hg"];
+
+/**
+ * EQ のバンドを「動かしている」と数えるゲインの大きさ (dB)。これ未満は数えない。
+ * 実機の GAME A1 の L バンドが -0.1 dB のように、ほぼ動かしていない値があるため
+ */
+export const EQ_ADJUST_THRESHOLD_DB = 0.5;
 
 /** チャンネル (ch / aux) のノードダンプ (parseNodeDump の結果) から設定を取り出す */
 export const extractChannelSettings = (
@@ -72,7 +78,7 @@ export const extractChannelSettings = (
 			on: on(flat["eq/on"]),
 			adjusted: EQ_BANDS.filter((b) => {
 				const g = num(flat[`eq/${b}`]);
-				return g !== null && g !== 0;
+				return g !== null && Math.abs(g) >= EQ_ADJUST_THRESHOLD_DB;
 			}).length,
 		},
 		dyn: {
