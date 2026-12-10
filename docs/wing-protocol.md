@@ -220,7 +220,17 @@ in.set.srcauto=0,altsrc=0,...,.conn.grp=LCL,in=1,...,..flt.lc=0,...,.clink=1,col
 
 - 入力 (ソース): `/io/in/<grp>/<n>/{name,col,mute,g(gain),vph(phantom),pol,mode(M/ST/M-S),…}`。チャンネル設定ビューで `g` `vph` `pol` `mode` を読んでいる
   - 実機 FW 2.0 の `/io/in/A/1` の子一覧 ✅: `mode g vph mute pol col name icon tags $ha rmt $ract $rdest rcvc $mute`
-  - CRD (SD カード) のソースには `g` `vph` が無い ✅ (`/io/in/CRD/23` の子一覧: `mode mute pol col name icon tags $mute`)。応答が無いので画面は「—」
+  - **`g` / `vph` を持つのは `LCL` と AES50 (`A` / `B` / `C`) だけ** ✅ (2026-12-10、各グループの `/io/in/<grp>/1` を引数なしで読んだ子一覧):
+
+    | グループ                                              | 子一覧                                                                   | `g` / `vph` | `pol`    |
+    | ----------------------------------------------------- | ------------------------------------------------------------------------ | ----------- | -------- |
+    | `LCL` / `A` / `B` / `C`                               | `mode g vph mute pol col name icon tags $ha rmt $ract $rdest rcvc $mute` | あり        | あり     |
+    | `AUX` / `SC` / `USB` / `CRD` / `MOD` / `PLAY` / `AES` | `mode mute pol col name icon tags $mute`                                 | 無し        | あり     |
+    | `USR`                                                 | `mode mute pol col name icon tags $mute user`                            | 無し        | あり     |
+    | `OSC`                                                 | `mode mute col name icon tags $mute osc`                                 | 無し        | **無し** |
+
+  - `/io/in` の子: `LCL AUX A B C SC USB CRD MOD PLAY AES USR OSC $BUS $MAIN $MTX $SEND $MON`
+  - **持っていない値を読んでも応答は返らない** (エラーも返らない) ✅。wing-routing-monitor はソースごとに子一覧を 1 回読んで持っている値を覚え、持っていない値はポーリングしない。画面のツールチップは「このソース (CRD 23) にはゲインがありません」
   - `g` ✅: `/io/in/A/1/g` → `,sff "43.0" 0.9484536 43.0`
   - `vph` ✅: `/io/in/A/1/vph` → `,sfi "0" 0 0`、`/io/in/LCL/3/vph` → `,sfi "1" 1 1`
   - `pol` ✅: `/io/in/A/1/pol` → `,sfi "1" 1 1`。**ソースの極性反転で、チャンネルの `in.set.inv` とは別** (卓のソースタイルでは「P」「POL」と表示)。実際の極性は `pol` XOR `inv`

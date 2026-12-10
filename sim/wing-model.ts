@@ -196,10 +196,18 @@ const procFor = (kind: StripKind, index: number, name: string): Proc => {
 	if (name.startsWith("MIC ")) {
 		return {...PROC_OFF, ...src, gain: 38, pol: 1, lc: 1, eq: 1, dyn: 1};
 	}
-	// 実機の LCL 3 は ST (卓では「LCL 3/4」)
-	if (name === "MUSIC") return {...PROC_OFF, grp: "LCL", in: 3, mode: "ST"};
-	// MUSIC が LCL 3/4 を使うので重ならない所へ
-	if (name === "MAIN OBS") return {...PROC_OFF, grp: "LCL", in: 5};
+	// 実機の割り当て (2026-12-10): ゲイン / +48V を持たないカード (CRD) や AUX のソース
+	if (name.startsWith("REMOTE MIC ")) {
+		// REMOTE MIC A1〜A6 (ch7〜12) → CRD 17〜22、B1〜B6 (ch19〜24) → CRD 23〜28
+		return {...PROC_OFF, grp: "CRD", in: index <= 12 ? index + 10 : index + 4};
+	}
+	if (name === "MAIN OBS") return {...PROC_OFF, grp: "CRD", in: 29, mode: "ST"};
+	if (name === "MUSIC") return {...PROC_OFF, grp: "CRD", in: 31, mode: "ST"};
+	if (name === "TEST") return {...PROC_OFF, grp: "AUX", in: 7, mode: "ST"};
+	// REMOTE A1〜B4 (aux1〜8) ← CRD 1〜16 (ステレオ)
+	if (kind === "aux") {
+		return {...PROC_OFF, grp: "CRD", in: index * 2 - 1, mode: "ST"};
+	}
 	return {...PROC_OFF, ...src};
 };
 
@@ -431,6 +439,28 @@ export const dumpOf = (s: Strip): string => {
  * 入力ソースのゲイン / ファンタム `/io/in/<grp>/<in>/{g,vph}`。
  * そのソースにつながっているチャンネルの proc から返す。無ければ null (応答しない)
  */
+/** ゲイン / ファンタムを持つソースのグループ (実機 FW 2.0: LCL と AES50) */
+const HAS_HEADAMP = new Set(["LCL", "A", "B", "C"]);
+
+/**
+ * ソースのノードを引数なしで読んだときの子一覧 (実機 FW 2.0 の `/io/in/<grp>/1` と同じ)。
+ * ソースのアドレスでなければ null
+ */
+export const sourceChildrenOf = (address: string): string[] | null => {
+	const m = /^\/io\/in\/([^/]+)\/(\d+)$/.exec(address);
+	if (!m) return null;
+	const grp = m[1]!;
+	if (HAS_HEADAMP.has(grp)) {
+		return "mode g vph mute pol col name icon tags $ha rmt $ract $rdest rcvc $mute".split(
+			" ",
+		);
+	}
+	if (grp === "OSC") return "mode mute col name icon tags $mute osc".split(" ");
+	if (grp === "USR")
+		return "mode mute pol col name icon tags $mute user".split(" ");
+	return "mode mute pol col name icon tags $mute".split(" ");
+};
+
 export const sourceLeafOf = (
 	strips: Map<string, Strip>,
 	address: string,
@@ -440,6 +470,10 @@ export const sourceLeafOf = (
 	for (const s of strips.values()) {
 		const p = s.proc;
 		if (!p || p.grp !== m[1] || p.in !== Number(m[2])) continue;
+		// 持っていない値には応答しない (実機と同じ。エラーも返らない)
+		if ((m[3] === "g" || m[3] === "vph") && !HAS_HEADAMP.has(p.grp))
+			return null;
+		if (m[3] === "pol" && p.grp === "OSC") return null;
 		if (m[3] === "mode") return [{type: "s", value: p.mode}];
 		if (m[3] === "pol") {
 			return [

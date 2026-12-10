@@ -22,6 +22,8 @@ export type ChannelSettings = {
 	sourcePolarity: boolean | null;
 	/** ソースがステレオ (`mode` = `ST`) か。ST なら in と in+1 の 2 本。読めていなければ null */
 	sourceStereo: boolean | null;
+	/** ソースがゲイン / ファンタム / 極性を持っているか (子一覧から判定)。分かる前は null */
+	sourceHas: SourceCaps | null;
 	/** チャンネルのトリム dB */
 	trim: number | null;
 	/** チャンネル側の極性反転 (`in.set.inv`) */
@@ -69,6 +71,7 @@ export const extractChannelSettings = (
 		phantom: null,
 		sourcePolarity: null,
 		sourceStereo: null,
+		sourceHas: null,
 		trim: num(flat["in/set/trim"]),
 		invert: on(flat["in/set/inv"]),
 		lowCut: {on: on(flat["flt/lc"]), freq: flat["flt/lcf"] ?? ""},
@@ -92,12 +95,28 @@ export const extractChannelSettings = (
 	};
 };
 
+/**
+ * ソースがその値を持っているか。実機 FW 2.0 では `g` / `vph` を持つのは LCL と AES50 (A / B / C) だけ。
+ * AUX / SC / USB / CRD / MOD / PLAY / AES / USR は持たず、OSC は `pol` も持たない。
+ * 持っていない値を読んでも応答は返らない (エラーも返らない) ので、子一覧で見分ける
+ */
+export type SourceCaps = {gain: boolean; phantom: boolean; polarity: boolean};
+
+/** ソースのノードを引数なしで読んだ子一覧から、持っている値を判定する */
+export const sourceCapsFromChildren = (children: string[]): SourceCaps => ({
+	gain: children.includes("g"),
+	phantom: children.includes("vph"),
+	polarity: children.includes("pol"),
+});
+
 /** 入力ソース側で読む値 (`/io/in/<grp>/<in>/…`) */
 export type SourceInfo = {
 	gain: number | null;
 	phantom: boolean | null;
 	polarity: boolean | null;
 	stereo: boolean | null;
+	/** 持っている値。子一覧が返る前は null */
+	has: SourceCaps | null;
 };
 
 export const EMPTY_SOURCE_INFO: SourceInfo = {
@@ -105,16 +124,43 @@ export const EMPTY_SOURCE_INFO: SourceInfo = {
 	phantom: null,
 	polarity: null,
 	stereo: null,
+	has: null,
 };
 
+/** ソースのノード (`/io/in/<grp>/<in>`)。引数なしで読むと子一覧が返る */
+export const sourceNodeAddress = (src: ChannelSource) =>
+	`/io/in/${src.grp}/${src.in}`;
+
 /**
- * ソースのゲイン / ファンタム / 極性 / モードを読むアドレス。未接続なら空。
- * CRD (SD カード) などゲイン / ファンタムの無いソースは `g` `vph` に応答しないが、`pol` `mode` はある
+ * 低速ポーリングで読むアドレス。未接続なら空。
+ * 持っている値が分かる前は子一覧 (ノード) と g / vph / pol / mode を全部要求する。
+ * 分かったあとは持っている値と mode だけ (持っていない値は要求しても応答が無いため送らない)
  */
-export const sourceAddresses = (src: ChannelSource | null): string[] =>
-	src
-		? ["g", "vph", "pol", "mode"].map((l) => `/io/in/${src.grp}/${src.in}/${l}`)
-		: [];
+export const sourceAddresses = (
+	src: ChannelSource | null,
+	info?: SourceInfo,
+): string[] => {
+	if (!src) return [];
+	const base = sourceNodeAddress(src);
+	const has = info?.has;
+	if (!has) {
+		return [base, ...["g", "vph", "pol", "mode"].map((l) => `${base}/${l}`)];
+	}
+	const leaves: string[] = [];
+	if (has.gain) leaves.push("g");
+	if (has.phantom) leaves.push("vph");
+	if (has.polarity) leaves.push("pol");
+	leaves.push("mode");
+	return leaves.map((l) => `${base}/${l}`);
+};
+
+const SOURCE_NODE = /^\/io\/in\/([^/]+)\/(\d+)$/;
+
+/** `/io/in/<grp>/<in>` (ソースのノード) なら "grp:in" を返す */
+export const sourceNodeKey = (address: string): string | null => {
+	const m = SOURCE_NODE.exec(address);
+	return m ? `${m[1]}:${m[2]}` : null;
+};
 
 const SOURCE_ADDR = /^\/io\/in\/([^/]+)\/(\d+)\/(g|vph|pol|mode)$/;
 
@@ -155,8 +201,24 @@ export const applySourceInfo = (
 				phantom: info.phantom,
 				sourcePolarity: info.polarity,
 				sourceStereo: info.stereo,
+				sourceHas: info.has,
 			}
 		: s;
+
+/**
+ * ソースがその値を持っていないと分かっているとき、その説明 (ツールチップ用)。それ以外は null。
+ * 「持っていない」と「読めていない (応答待ち)」を区別するため
+ */
+export const missingSourceValue = (
+	s: ChannelSettings,
+	what: keyof SourceCaps,
+): string | null => {
+	if (!s.source || !s.sourceHas || s.sourceHas[what]) return null;
+	const label = {gain: "ゲイン", phantom: "+48V", polarity: "ソース側の極性"}[
+		what
+	];
+	return `このソース (${s.source.grp} ${s.source.in}) には${label}がありません`;
+};
 
 /** 入力元の表示。ステレオのソースは 2 本分 (例 "LCL 3/4") */
 export const sourceLabel = (s: ChannelSettings): string =>
@@ -260,6 +322,8 @@ export type SettingField = {
 	value: (s: ChannelSettings) => string | null;
 	/** 系統の多数派と比べる値 (表示と違う基準で比べたいとき。無ければ value で比べる) */
 	compare?: (s: ChannelSettings) => string | null;
+	/** セルの補足説明 (ツールチップ)。例: ソースがその値を持っていないとき */
+	note?: (s: ChannelSettings) => string | null;
 	help: string;
 };
 
@@ -268,12 +332,14 @@ export const SETTING_FIELDS: SettingField[] = [
 		id: "gain",
 		label: "ゲイン",
 		value: (s) => fmtDb(s.gain),
+		note: (s) => missingSourceValue(s, "gain"),
 		help: "入力ソース (ステージボックス等) のヘッドアンプゲイン",
 	},
 	{
 		id: "phantom",
 		label: "+48V",
 		value: (s) => (s.phantom === null ? null : onOff(s.phantom)),
+		note: (s) => missingSourceValue(s, "phantom"),
 		help: "入力ソースのファンタム電源",
 	},
 	{
@@ -287,6 +353,10 @@ export const SETTING_FIELDS: SettingField[] = [
 		label: "極性",
 		value: polarityLabel,
 		compare: (s) => (effectivePolarity(s) ? "反転" : "正"),
+		note: (s) => {
+			const m = missingSourceValue(s, "polarity");
+			return m ? `${m}。チャンネル側の反転だけで判定しています` : null;
+		},
 		help: "極性 (位相) 反転。ソースの POL とチャンネルの反転の両方を見る (両方 ON なら元に戻る)",
 	},
 	{
