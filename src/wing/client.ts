@@ -20,6 +20,8 @@ import {
 	extractChannelSettings,
 	parseSourceReply,
 	sourceAddresses,
+	sourceCapsFromChildren,
+	sourceNodeKey,
 	sourceKey,
 	type ChannelSettings,
 	type SourceInfo,
@@ -448,7 +450,9 @@ export class WingClient extends EventEmitter {
 			}
 			// チャンネル設定ビュー用: つながっている入力ソースのゲイン / ファンタム
 			const rec = this.strips.get(stripKey(t.kind, t.index));
-			for (const a of sourceAddresses(rec?.settings?.source ?? null)) {
+			const src = rec?.settings?.source ?? null;
+			const info = src ? this.sources.get(sourceKey(src)) : undefined;
+			for (const a of sourceAddresses(src, info)) {
 				this.enqueue(a);
 			}
 		}
@@ -507,14 +511,22 @@ export class WingClient extends EventEmitter {
 		}
 
 		if (m.address.startsWith("/io/in/")) {
+			// ソースのノードを引数なしで読んだ応答 = 子一覧。持っている値 (g / vph / pol) を覚える
+			const nodeKey = sourceNodeKey(m.address);
+			const children = nodeKey ? parseChildList(m.args) : null;
 			const v = oscValueString(m);
-			const r = v === undefined ? null : parseSourceReply(m.address, v);
+			const r =
+				nodeKey && children
+					? {key: nodeKey, patch: {has: sourceCapsFromChildren(children)}}
+					: v === undefined
+						? null
+						: parseSourceReply(m.address, v);
 			if (!r) return;
 			const cur = this.sources.get(r.key) ?? EMPTY_SOURCE_INFO;
 			const next = {...cur, ...r.patch};
 			if (
 				(Object.keys(r.patch) as Array<keyof SourceInfo>).every(
-					(k) => next[k] === cur[k],
+					(k) => JSON.stringify(next[k]) === JSON.stringify(cur[k]),
 				)
 			) {
 				return;

@@ -156,9 +156,8 @@ const FamilyRows = memo(function FamilyRows({fam}: {fam: Family}) {
 										? `同じ系統「${fam.name}」の多く: ${fam.majority[f.id]}${
 												f.compare ? " (実際の極性)" : ""
 											}`
-										: value === null
-											? "WING から読めていません"
-											: undefined
+										: ((row.settings && f.note?.(row.settings)) ??
+											(value === null ? "WING から読めていません" : undefined))
 								}
 							>
 								{value === undefined ? "…" : (value ?? "—")}

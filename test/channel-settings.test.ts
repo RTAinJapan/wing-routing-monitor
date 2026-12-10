@@ -14,13 +14,17 @@ import {
 	faderLabel,
 	parseSourceReply,
 	sourceAddresses,
+	sourceCapsFromChildren,
 	sourceLabel,
+	sourceNodeKey,
 } from "../src/shared/channel-settings";
+import {parseChildList} from "../src/wing/scan";
 import {formatDb} from "../src/shared/routing";
 import {oscValueString} from "../src/wing/osc";
 import {
 	buildConsole,
 	dumpOf,
+	sourceChildrenOf,
 	sourceLeafOf,
 	stripKeyOf,
 } from "../sim/wing-model";
@@ -43,6 +47,7 @@ test("extractChannelSettings: 実機 ch1 (HS A1) のダンプ", () => {
 	assert.equal(s.pan, "+10");
 	assert.equal(s.gain, null, "ゲインはソース側なのでダンプには無い");
 	assert.deepEqual(sourceAddresses(s.source), [
+		"/io/in/A/1",
 		"/io/in/A/1/g",
 		"/io/in/A/1/vph",
 		"/io/in/A/1/pol",
@@ -113,7 +118,9 @@ test("parseSourceReply: 実機 FW 2.0 の /io/in/<grp>/<in>/{g,vph,pol,mode} の
 	});
 	assert.equal(parseSourceReply("/io/in/A/1/name", "x"), null);
 	assert.equal(parseSourceReply("/ch/1/fdr", "0"), null);
+	// 持っている値が分かる前は、子一覧 (ノード) と全部の値を要求する
 	assert.deepEqual(sourceAddresses({grp: "CRD", in: 23}), [
+		"/io/in/CRD/23",
 		"/io/in/CRD/23/g",
 		"/io/in/CRD/23/vph",
 		"/io/in/CRD/23/pol",
@@ -156,6 +163,7 @@ test("applySourceInfo / sourceLabel: ステレオのソースは 2 本分を表�
 		phantom: true,
 		polarity: false,
 		stereo: true,
+		has: null,
 	});
 	assert.equal(sourceLabel(st), "LCL 3/4");
 	assert.equal(st.phantom, true);
@@ -183,6 +191,139 @@ test("faderLabel: fdr と $fdr (DCA 込み) が違うときは両方出す", () 
 		"フェーダーを下げた直後",
 	);
 	assert.equal(faderLabel(null, null, formatDb), "?");
+});
+
+// 実機 FW 2.0 のソースの子一覧 (`/io/in/<grp>/1`、2026-12-10 取得)
+const SOURCE_CHILDREN: Record<string, string> = {
+	LCL: "mode g vph mute pol col name icon tags $ha rmt $ract $rdest rcvc $mute",
+	A: "mode g vph mute pol col name icon tags $ha rmt $ract $rdest rcvc $mute",
+	CRD: "mode mute pol col name icon tags $mute",
+	AUX: "mode mute pol col name icon tags $mute",
+	USR: "mode mute pol col name icon tags $mute user",
+	OSC: "mode mute col name icon tags $mute osc",
+};
+
+test("sourceCapsFromChildren: 実機の子一覧から g / vph / pol の有無を判定する", () => {
+	const caps = (grp: string) => {
+		// 実機の応答は子ごとに 1 引数 (,ssss…)
+		const list = parseChildList(SOURCE_CHILDREN[grp]!.split(" "));
+		assert.ok(list, grp);
+		return sourceCapsFromChildren(list);
+	};
+	assert.deepEqual(caps("LCL"), {gain: true, phantom: true, polarity: true});
+	assert.deepEqual(caps("A"), {gain: true, phantom: true, polarity: true});
+	assert.deepEqual(caps("CRD"), {gain: false, phantom: false, polarity: true});
+	assert.deepEqual(caps("AUX"), {gain: false, phantom: false, polarity: true});
+	assert.deepEqual(caps("USR"), {gain: false, phantom: false, polarity: true});
+	assert.deepEqual(caps("OSC"), {gain: false, phantom: false, polarity: false});
+	assert.equal(sourceNodeKey("/io/in/CRD/23"), "CRD:23");
+	assert.equal(sourceNodeKey("/io/in/CRD/23/g"), null);
+});
+
+test("持っていない値: 要求しない・ツールチップで「無い」と分かる", () => {
+	const crd = extractChannelSettings({
+		"in/conn/grp": "CRD",
+		"in/conn/in": "23",
+	});
+	const info = {
+		...EMPTY_SOURCE_INFO,
+		has: {gain: false, phantom: false, polarity: true},
+		polarity: false,
+	};
+	// 分かったあとは g / vph を送らない (応答が無い要求を投げ続けないため)。子一覧も読み直さない
+	assert.deepEqual(sourceAddresses(crd.source, info), [
+		"/io/in/CRD/23/pol",
+		"/io/in/CRD/23/mode",
+	]);
+	assert.deepEqual(
+		sourceAddresses(
+			{grp: "A", in: 1},
+			{...EMPTY_SOURCE_INFO, has: {gain: true, phantom: true, polarity: true}},
+		),
+		["/io/in/A/1/g", "/io/in/A/1/vph", "/io/in/A/1/pol", "/io/in/A/1/mode"],
+	);
+	assert.deepEqual(
+		sourceAddresses(
+			{grp: "OSC", in: 1},
+			{
+				...EMPTY_SOURCE_INFO,
+				has: {gain: false, phantom: false, polarity: false},
+			},
+		),
+		["/io/in/OSC/1/mode"],
+	);
+
+	const field = (id: string) => SETTING_FIELDS.find((f) => f.id === id)!;
+	const s = applySourceInfo(crd, info);
+	assert.equal(field("gain").value(s), null, "セルは「—」のまま");
+	assert.equal(
+		field("gain").note!(s),
+		"このソース (CRD 23) にはゲインがありません",
+	);
+	assert.equal(
+		field("phantom").note!(s),
+		"このソース (CRD 23) には+48Vがありません",
+	);
+	assert.equal(field("invert").note!(s), null, "CRD は pol を持つ");
+	// 「無い」(null) は系統の比較に入らない
+	assert.deepEqual(
+		markOutliers([field("gain").value(s), "+32.0", "+32.0"]).outlier,
+		[false, false, false],
+	);
+
+	// 持っているはずなのに読めていないとき / 子一覧の前は note を出さない (画面は「WING から読めていません」)
+	const a1 = extractChannelSettings({"in/conn/grp": "A", "in/conn/in": "1"});
+	assert.equal(field("gain").note!(a1), null);
+	assert.equal(
+		field("gain").note!(
+			applySourceInfo(a1, {
+				...EMPTY_SOURCE_INFO,
+				has: {gain: true, phantom: true, polarity: true},
+			}),
+		),
+		null,
+	);
+
+	// OSC のソースは pol も無い: チャンネル側の inv だけで判定する
+	const osc = applySourceInfo(
+		{
+			...extractChannelSettings({"in/conn/grp": "OSC", "in/conn/in": "2"}),
+			invert: true,
+		},
+		{...EMPTY_SOURCE_INFO, has: {gain: false, phantom: false, polarity: false}},
+	);
+	assert.equal(field("invert").value(osc), "反転 (チャンネル)");
+	assert.equal(
+		field("invert").note!(osc),
+		"このソース (OSC 2) にはソース側の極性がありません。チャンネル側の反転だけで判定しています",
+	);
+});
+
+test("シミュレータ: ソースの子一覧と、持っていない値に応答しないこと", () => {
+	const sim = buildConsole();
+	assert.deepEqual(
+		sourceChildrenOf("/io/in/CRD/23"),
+		SOURCE_CHILDREN["CRD"]!.split(" "),
+	);
+	assert.deepEqual(
+		sourceChildrenOf("/io/in/A/1"),
+		SOURCE_CHILDREN["A"]!.split(" "),
+	);
+	assert.deepEqual(
+		sourceChildrenOf("/io/in/OSC/1"),
+		SOURCE_CHILDREN["OSC"]!.split(" "),
+	);
+	assert.equal(sourceChildrenOf("/io/in/A/1/g"), null);
+	// REMOTE MIC A1 (ch7) は CRD 17: g / vph は無応答、pol / mode はある
+	assert.equal(sourceLeafOf(sim, "/io/in/CRD/17/g"), null);
+	assert.equal(sourceLeafOf(sim, "/io/in/CRD/17/vph"), null);
+	assert.ok(sourceLeafOf(sim, "/io/in/CRD/17/pol"));
+	assert.ok(sourceLeafOf(sim, "/io/in/CRD/17/mode"));
+	assert.ok(sourceLeafOf(sim, "/io/in/A/1/g"));
+	const ch7 = extractChannelSettings(
+		parseNodeDump(dumpOf(sim.get(stripKeyOf("ch", 7))!)),
+	);
+	assert.deepEqual(ch7.source, {grp: "CRD", in: 17});
 });
 
 test("nameFamily: 末尾の (英字) 番号を除いて系統にする", () => {
@@ -260,7 +401,11 @@ test("シミュレータ: ch1 の設定が実機ダンプと同じ・ソース�
 	};
 	assert.deepEqual(sv("/io/in/A/1/pol"), {polarity: true});
 	assert.deepEqual(sv("/io/in/A/25/pol"), {polarity: false});
-	assert.deepEqual(sv("/io/in/LCL/3/mode"), {stereo: true});
+	assert.deepEqual(
+		sv("/io/in/CRD/31/mode"),
+		{stereo: true},
+		"MUSIC (CRD 31/32)",
+	);
 	assert.deepEqual(sv("/io/in/A/1/mode"), {stereo: false});
 	assert.equal(
 		sourceLeafOf(sim, "/io/in/A/99/g"),

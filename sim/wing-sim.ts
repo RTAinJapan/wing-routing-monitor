@@ -22,6 +22,7 @@ import {
 	childrenOf,
 	dumpOf,
 	leafOf,
+	sourceChildrenOf,
 	sourceLeafOf,
 	stripKeyOf as key,
 	type ConsoleOptions,
@@ -70,6 +71,15 @@ osc.on("message", (msg, rinfo) => {
 		return;
 	}
 	if (m.address.startsWith("/io/in/")) {
+		const children = m.args.length === 0 ? sourceChildrenOf(m.address) : null;
+		if (children) {
+			reply(
+				rinfo,
+				m.address,
+				children.map((c) => ({type: "s", value: c})),
+			);
+			return;
+		}
 		const a = sourceLeafOf(strips, m.address);
 		if (a) reply(rinfo, m.address, a);
 		return;
