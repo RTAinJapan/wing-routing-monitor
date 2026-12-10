@@ -1,4 +1,5 @@
 import {memo, useRef} from "react";
+import {stereoTitle, type ChannelSettings} from "../../shared/channel-settings";
 import {dbToFader, formatDb, isEffectivelyMuted} from "../../shared/routing";
 import type {StripState} from "../../shared/types";
 import {getMeter, meterColor, meterPos, usePainter} from "../meters";
@@ -135,4 +136,19 @@ export const faderText = (s: StripState | undefined): string => {
 	if (!s) return "?";
 	const eff = s.effFader ?? s.fader;
 	return formatDb(eff);
+};
+
+/** ステレオのソースにつながっているときの「ST」バッジ。モノラル・未取得なら何も出さない */
+export const StereoBadge = ({
+	settings,
+}: {
+	settings: ChannelSettings | null | undefined;
+}) => {
+	const title = settings ? stereoTitle(settings) : null;
+	if (!title) return null;
+	return (
+		<span className='st-badge' title={title}>
+			ST
+		</span>
+	);
 };

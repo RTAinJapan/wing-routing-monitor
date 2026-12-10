@@ -943,3 +943,18 @@ textarea.json {
 	color: #ff8a80;
 	font-weight: 700;
 }
+
+/* ステレオのソースの「ST」バッジ (チャンネル設定の入力元・センド表の列見出し) */
+.st-badge {
+	display: inline-block;
+	margin-left: 6px;
+	padding: 0 4px;
+	border: 1px solid var(--accent);
+	border-radius: 3px;
+	color: var(--accent);
+	font-size: 9px;
+	font-weight: 700;
+	line-height: 13px;
+	vertical-align: 1px;
+	cursor: help;
+}

@@ -14,7 +14,7 @@ import {
 	type ColumnDef,
 	type StripState,
 } from "../../shared/types";
-import {wingColor} from "./widgets";
+import {StereoBadge, wingColor} from "./widgets";
 
 /**
  * チャンネル設定ビュー: 入力 (横) に並べた ch / aux の入力まわりの設定を一覧にする。
@@ -142,6 +142,7 @@ const FamilyRows = memo(function FamilyRows({fam}: {fam: Family}) {
 					</th>
 					<td className='chset-src'>
 						{row.settings ? sourceLabel(row.settings) : "…"}
+						{row.settings && <StereoBadge settings={row.settings} />}
 					</td>
 					{SETTING_FIELDS.map((f) => {
 						const value = row.settings ? f.value(row.settings) : undefined;

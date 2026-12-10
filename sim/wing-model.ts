@@ -172,12 +172,15 @@ const PROC_OFF: Omit<Proc, "grp" | "in"> = {
  * (ローカット 100.2 / ハイカット 8k01 / ゲート -53.5 / EQ 1 バンド / コンプ -27.5, 2.0)
  */
 const procFor = (kind: StripKind, index: number, name: string): Proc => {
+	// 実機の割り当て: HS / MIC の A 卓 (ch1〜6) は AES50 A 1〜6、B 卓 (ch13〜18) は B 1〜6
 	const src =
 		kind === "aux"
 			? {grp: "AUX", in: index}
-			: index <= 32
-				? {grp: "A", in: index}
-				: {grp: "LCL", in: index - 32};
+			: index >= 13 && index <= 18
+				? {grp: "B", in: index - 12}
+				: index <= 32
+					? {grp: "A", in: index}
+					: {grp: "LCL", in: index - 32};
 	if (name.startsWith("HS ")) {
 		return {
 			...PROC_OFF,
@@ -197,6 +200,16 @@ const procFor = (kind: StripKind, index: number, name: string): Proc => {
 		return {...PROC_OFF, ...src, gain: 38, pol: 1, lc: 1, eq: 1, dyn: 1};
 	}
 	// 実機の割り当て (2026-12-10): ゲイン / +48V を持たないカード (CRD) や AUX のソース
+	// GAME A1〜A4 = A 9/10〜15/16、GAME B1〜B4 = B 9/10〜15/16 (ステレオ。実機の A9 は g=8.0)
+	if (name.startsWith("GAME ")) {
+		const n = (index - 25) % 4;
+		const grp = index <= 28 ? "A" : "B";
+		return {...PROC_OFF, grp, in: 9 + n * 2, mode: "ST", gain: 8};
+	}
+	// CROWD = LCL 3/4 (ステレオ。実機は g=15.0、+48V ON)
+	if (name === "CROWD") {
+		return {...PROC_OFF, grp: "LCL", in: 3, mode: "ST", gain: 15, vph: 1};
+	}
 	if (name.startsWith("REMOTE MIC ")) {
 		// REMOTE MIC A1〜A6 (ch7〜12) → CRD 17〜22、B1〜B6 (ch19〜24) → CRD 23〜28
 		return {...PROC_OFF, grp: "CRD", in: index <= 12 ? index + 10 : index + 4};
