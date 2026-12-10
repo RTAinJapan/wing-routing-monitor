@@ -12,11 +12,13 @@ import {
 	applySourceInfo,
 	effectivePolarity,
 	faderLabel,
+	missingSourceValue,
 	parseSourceReply,
 	sourceAddresses,
 	sourceCapsFromChildren,
 	sourceLabel,
 	sourceNodeKey,
+	stereoTitle,
 } from "../src/shared/channel-settings";
 import {parseChildList} from "../src/wing/scan";
 import {formatDb} from "../src/shared/routing";
@@ -326,6 +328,72 @@ test("シミュレータ: ソースの子一覧と、持っていない値に応
 	assert.deepEqual(ch7.source, {grp: "CRD", in: 17});
 });
 
+test("ステレオのソース: 入力元・ツールチップをペアで出す", () => {
+	const crd = (stereo: boolean | null, inNo = 31) =>
+		applySourceInfo(
+			extractChannelSettings({
+				"in/conn/grp": "CRD",
+				"in/conn/in": String(inNo),
+			}),
+			{
+				...EMPTY_SOURCE_INFO,
+				stereo,
+				has: {gain: false, phantom: false, polarity: true},
+				polarity: false,
+			},
+		);
+	// ステレオ: MUSIC (CRD 31/32)
+	assert.equal(sourceLabel(crd(true)), "CRD 31/32");
+	assert.equal(
+		missingSourceValue(crd(true), "gain"),
+		"このソース (CRD 31/32・ステレオ) にはゲインがありません",
+	);
+	assert.equal(stereoTitle(crd(true)), "ステレオ (CRD 31 / CRD 32 の 2 本)");
+	// モノラル: REMOTE MIC A1 (CRD 17)
+	assert.equal(sourceLabel(crd(false, 17)), "CRD 17");
+	assert.equal(
+		missingSourceValue(crd(false, 17), "phantom"),
+		"このソース (CRD 17) には+48Vがありません",
+	);
+	assert.equal(stereoTitle(crd(false, 17)), null);
+	// mode が未取得ならステレオ扱いしない
+	assert.equal(sourceLabel(crd(null)), "CRD 31");
+	assert.equal(stereoTitle(crd(null)), null);
+	assert.equal(
+		missingSourceValue(crd(null), "gain"),
+		"このソース (CRD 31) にはゲインがありません",
+	);
+	assert.equal(
+		stereoTitle(extractChannelSettings({"in/conn/grp": "OFF"})),
+		null,
+	);
+
+	// ステレオのソースの値は L/R 共通 (右側も同じ値なので左側だけ読む)
+	const lcl = applySourceInfo(
+		extractChannelSettings({"in/conn/grp": "LCL", "in/conn/in": "3"}),
+		{
+			gain: 15,
+			phantom: true,
+			polarity: false,
+			stereo: true,
+			has: {gain: true, phantom: true, polarity: true},
+		},
+	);
+	const note = (id: string) =>
+		SETTING_FIELDS.find((f) => f.id === id)!.note!(lcl);
+	assert.equal(note("gain"), "ステレオ (LCL 3/4) の L/R 共通の値");
+	assert.equal(note("phantom"), "ステレオ (LCL 3/4) の L/R 共通の値");
+	assert.equal(note("invert"), "ステレオ (LCL 3/4) の L/R 共通の値");
+	// モノラルなら補足は無い
+	assert.equal(
+		SETTING_FIELDS.find((f) => f.id === "gain")!.note!({
+			...lcl,
+			sourceStereo: false,
+		}),
+		null,
+	);
+});
+
 test("nameFamily: 末尾の (英字) 番号を除いて系統にする", () => {
 	assert.equal(nameFamily("HS A1"), "HS");
 	assert.equal(nameFamily("HS B4"), "HS");
@@ -400,7 +468,12 @@ test("シミュレータ: ch1 の設定が実機ダンプと同じ・ソース�
 		)?.patch;
 	};
 	assert.deepEqual(sv("/io/in/A/1/pol"), {polarity: true});
-	assert.deepEqual(sv("/io/in/A/25/pol"), {polarity: false});
+	// GAME A1 = A 9/10 (ステレオ、pol=0)、CROWD = LCL 3/4 (ステレオ)、HS A1 = A 1 (モノラル)
+	assert.deepEqual(sv("/io/in/A/9/pol"), {polarity: false});
+	assert.deepEqual(sv("/io/in/A/9/mode"), {stereo: true});
+	assert.deepEqual(sv("/io/in/A/9/g"), {gain: 8});
+	assert.deepEqual(sv("/io/in/LCL/3/mode"), {stereo: true});
+	assert.deepEqual(sv("/io/in/B/1/pol"), {polarity: true}, "HS B1 = B 1");
 	assert.deepEqual(
 		sv("/io/in/CRD/31/mode"),
 		{stereo: true},

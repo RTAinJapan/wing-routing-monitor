@@ -217,8 +217,26 @@ export const missingSourceValue = (
 	const label = {gain: "ゲイン", phantom: "+48V", polarity: "ソース側の極性"}[
 		what
 	];
-	return `このソース (${s.source.grp} ${s.source.in}) には${label}がありません`;
+	return `このソース (${sourceLabel(s)}${s.sourceStereo ? "・ステレオ" : ""}) には${label}がありません`;
 };
+
+/**
+ * ステレオのソースの説明 (入力元のバッジのツールチップ)。モノラル・未取得なら null。
+ * 例: "ステレオ (LCL 3 / LCL 4 の 2 本)"
+ */
+export const stereoTitle = (s: ChannelSettings): string | null =>
+	s.source && s.sourceStereo === true
+		? `ステレオ (${s.source.grp} ${s.source.in} / ${s.source.grp} ${s.source.in + 1} の 2 本)`
+		: null;
+
+/**
+ * ステレオのソースから読んだ値の説明。ペアの右側も同じ値なので左側だけ読んでいる
+ * (実機: /io/in/A/10/g = A9 と同じ 8.0、/io/in/LCL/4/vph = LCL3 と同じ 1)
+ */
+const stereoSharedNote = (s: ChannelSettings): string | null =>
+	s.sourceStereo === true
+		? `ステレオ (${sourceLabel(s)}) の L/R 共通の値`
+		: null;
 
 /** 入力元の表示。ステレオのソースは 2 本分 (例 "LCL 3/4") */
 export const sourceLabel = (s: ChannelSettings): string =>
@@ -332,14 +350,18 @@ export const SETTING_FIELDS: SettingField[] = [
 		id: "gain",
 		label: "ゲイン",
 		value: (s) => fmtDb(s.gain),
-		note: (s) => missingSourceValue(s, "gain"),
+		note: (s) =>
+			missingSourceValue(s, "gain") ??
+			(s.gain === null ? null : stereoSharedNote(s)),
 		help: "入力ソース (ステージボックス等) のヘッドアンプゲイン",
 	},
 	{
 		id: "phantom",
 		label: "+48V",
 		value: (s) => (s.phantom === null ? null : onOff(s.phantom)),
-		note: (s) => missingSourceValue(s, "phantom"),
+		note: (s) =>
+			missingSourceValue(s, "phantom") ??
+			(s.phantom === null ? null : stereoSharedNote(s)),
 		help: "入力ソースのファンタム電源",
 	},
 	{
@@ -355,7 +377,8 @@ export const SETTING_FIELDS: SettingField[] = [
 		compare: (s) => (effectivePolarity(s) ? "反転" : "正"),
 		note: (s) => {
 			const m = missingSourceValue(s, "polarity");
-			return m ? `${m}。チャンネル側の反転だけで判定しています` : null;
+			if (m) return `${m}。チャンネル側の反転だけで判定しています`;
+			return s.sourcePolarity === null ? null : stereoSharedNote(s);
 		},
 		help: "極性 (位相) 反転。ソースの POL とチャンネルの反転の両方を見る (両方 ON なら元に戻る)",
 	},

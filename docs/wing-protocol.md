@@ -235,7 +235,9 @@ in.set.srcauto=0,altsrc=0,...,.conn.grp=LCL,in=1,...,..flt.lc=0,...,.clink=1,col
   - `vph` ✅: `/io/in/A/1/vph` → `,sfi "0" 0 0`、`/io/in/LCL/3/vph` → `,sfi "1" 1 1`
   - `pol` ✅: `/io/in/A/1/pol` → `,sfi "1" 1 1`。**ソースの極性反転で、チャンネルの `in.set.inv` とは別** (卓のソースタイルでは「P」「POL」と表示)。実際の極性は `pol` XOR `inv`
   - `mode` ✅: `M` / `ST`。`/io/in/LCL/3/mode` → `,s "ST"`。`ST` のソースは n と n+1 の 2 本で 1 チャンネルになる (卓は「LCL 3/4」と表示)
-    どのソースかはチャンネルのダンプの `in.conn.grp` / `in.conn.in` (実機 ch1 は `A` / `1`) ✅。`<grp>` は `LCL`, `AUX`, `A`/`B`/`C` (AES50), `SC` (StageConnect), `USB`, `CRD`, `MOD`, `PLAY`, `AES`, `USR`, `OSC`
+    - ペアの右側 (偶数番号) も `mode` = `ST` で、`g` / `vph` / `pol` / `name` は左側と同じ値 ✅ (`/io/in/A/10/g` = 8.0 = A9、`/io/in/LCL/4/vph` = 1 = LCL3、`/io/in/A/10/name` = `GAME A1`)。左側だけ読めば足りる
+    - 卓の表示: チャンネル側は「LCL 3/4」、ソース一覧のタイルは「A 9/L」「A 10/R」、ソースの設定画面に MONO / STEREO / MID/SIDE の切り替え
+      どのソースかはチャンネルのダンプの `in.conn.grp` / `in.conn.in` (実機 ch1 は `A` / `1`) ✅。`<grp>` は `LCL`, `AUX`, `A`/`B`/`C` (AES50), `SC` (StageConnect), `USB`, `CRD`, `MOD`, `PLAY`, `AES`, `USR`, `OSC`
 - 出力パッチ: `/io/out/<grp>/<n>/{grp,in}` — 物理出力 n に何を出すか。`grp` は入力グループに加えて `BUS`, `MAIN`, `MTX`, `SEND`, `MON` を取る
   - 「会場 PA の物理出力にどのバス/メインが出ているか」を確かめたいときはここを読む (未実装)
 - チャンネル側の入力まわりの設定 (実機 FW 2.0 の ch1 ダンプで確認 ✅): `in.set.trim` (トリム dB)、`in.set.inv` (位相)、`flt.lc` `flt.lcf` `flt.hc` `flt.hcf` (ロー / ハイカット。周波数は `100.2` `8k01` のような表示文字列)、`gate.on` `gate.thr`、`eq.on` と各バンドのゲイン `eq.lg` `eq.1g`〜`eq.4g` `eq.hg`、`dyn.on` `dyn.thr` `dyn.ratio` `dyn.gain`、`preins.on` `preins.ins` `postins.on` `postins.ins`

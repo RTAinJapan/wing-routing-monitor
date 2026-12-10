@@ -17,7 +17,14 @@ import {
 	type StripState,
 } from "../../shared/types";
 import {getMeter, meterPos, usePainter} from "../meters";
-import {HMeter, MuteBadge, VMeter, faderText, wingColor} from "./widgets";
+import {
+	HMeter,
+	MuteBadge,
+	StereoBadge,
+	VMeter,
+	faderText,
+	wingColor,
+} from "./widgets";
 import {EmptyLayoutHint} from "./WingImport";
 
 type Strips = Record<string, StripState>;
@@ -129,6 +136,7 @@ const ColumnHeader = memo(function ColumnHeader({
 					{STRIP_LABEL[def.kind]}
 					{def.index}
 					{showWingName ? ` ${strip.name}` : ""}
+					<StereoBadge settings={strip?.settings} />
 				</div>
 				<VMeter
 					meterKey={stripKey(def.kind, def.index)}
