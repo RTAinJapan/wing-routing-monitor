@@ -107,6 +107,8 @@ export type Strip = {
 	mute: number;
 	fdr: number;
 	grpMute: number; // ミュートグループ由来のミュート ($mute に反映)
+	/** 所属する DCA のフェーダー dB ($fdr = fdr + dca)。DCA に入っていなければ 0 */
+	dca: number;
 	busmode: "PRE" | "POST";
 	main: Send[]; // 1..4 (ch / aux / bus)
 	send: Record<string, Send>; // ch/aux: "1".."16"、bus: "1".."8","MX1".."MX8"、main: "MX1".."MX8"
@@ -123,6 +125,10 @@ export type Proc = {
 	in: number;
 	gain: number;
 	vph: number;
+	/** ソースの極性反転 (`pol`)。実機では HS / MIC の全ソースが 1 */
+	pol: number;
+	/** ソースのモード (`M` / `ST`) */
+	mode: "M" | "ST";
 	trim: number;
 	inv: number;
 	lc: number;
@@ -143,6 +149,8 @@ export type Proc = {
 const PROC_OFF: Omit<Proc, "grp" | "in"> = {
 	gain: 0,
 	vph: 0,
+	pol: 0,
+	mode: "M",
 	trim: 0,
 	inv: 0,
 	lc: 0,
@@ -176,6 +184,7 @@ const procFor = (kind: StripKind, index: number, name: string): Proc => {
 			...src,
 			gain: 32,
 			vph: 1,
+			pol: 1,
 			lc: 1,
 			hc: 1,
 			gate: 1,
@@ -185,8 +194,12 @@ const procFor = (kind: StripKind, index: number, name: string): Proc => {
 		};
 	}
 	if (name.startsWith("MIC ")) {
-		return {...PROC_OFF, ...src, gain: 38, lc: 1, eq: 1, dyn: 1};
+		return {...PROC_OFF, ...src, gain: 38, pol: 1, lc: 1, eq: 1, dyn: 1};
 	}
+	// 実機の LCL 3 は ST (卓では「LCL 3/4」)
+	if (name === "MUSIC") return {...PROC_OFF, grp: "LCL", in: 3, mode: "ST"};
+	// MUSIC が LCL 3/4 を使うので重ならない所へ
+	if (name === "MAIN OBS") return {...PROC_OFF, grp: "LCL", in: 5};
 	return {...PROC_OFF, ...src};
 };
 
@@ -257,6 +270,7 @@ export const buildConsole = (
 				mute: 0,
 				fdr: 0,
 				grpMute: 0,
+				dca: 0,
 				busmode: "POST",
 				main: [],
 				send: {},
@@ -294,6 +308,8 @@ export const buildConsole = (
 		}
 		s.mute = f.mute;
 		s.fdr = f.fdr;
+		// 実機: CROWD は DCA2 (tags=#D2、DCA2 fdr -17.6) に入っている
+		if (f.name === "CROWD") s.dca = -17.6;
 		if (f.busmode) s.busmode = f.busmode;
 		for (const d of f.sends) {
 			if (d.kind === "main") {
@@ -419,11 +435,19 @@ export const sourceLeafOf = (
 	strips: Map<string, Strip>,
 	address: string,
 ): OscOutArg[] | null => {
-	const m = /^\/io\/in\/([^/]+)\/(\d+)\/(g|vph)$/.exec(address);
+	const m = /^\/io\/in\/([^/]+)\/(\d+)\/(g|vph|pol|mode)$/.exec(address);
 	if (!m) return null;
 	for (const s of strips.values()) {
 		const p = s.proc;
 		if (!p || p.grp !== m[1] || p.in !== Number(m[2])) continue;
+		if (m[3] === "mode") return [{type: "s", value: p.mode}];
+		if (m[3] === "pol") {
+			return [
+				{type: "s", value: String(p.pol)},
+				{type: "f", value: p.pol},
+				{type: "i", value: p.pol},
+			];
+		}
 		if (m[3] === "g") {
 			return [
 				{type: "s", value: p.gain.toFixed(1)},
@@ -506,13 +530,21 @@ export const leafOf = (
 				{type: "i", value: v},
 			];
 		}
-		case "$fdr":
 		case "fdr":
 			return [
 				{type: "s", value: fmtDb(s.fdr)},
 				{type: "f", value: 0.5},
 				{type: "f", value: s.fdr},
 			];
+		case "$fdr": {
+			// DCA を反映した実効値 (実機: CROWD fdr -1.2 + DCA2 -17.6 = $fdr -18.8)
+			const eff = s.fdr <= -144 ? -144 : Math.max(-144, s.fdr + s.dca);
+			return [
+				{type: "s", value: fmtDb(eff)},
+				{type: "f", value: 0.5},
+				{type: "f", value: eff},
+			];
+		}
 		case "$muteovr":
 			return [
 				{type: "s", value: "0"},

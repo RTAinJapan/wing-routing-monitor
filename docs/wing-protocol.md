@@ -43,6 +43,16 @@ WING と通信するアプリ (このリポジトリ、および [rtainjapan-lay
 - この卓では BUS1 / BUS2 のフェーダーが -∞ (`fdr=-oo`) で、BUS1 → MAIN の POST センドは設定だけで実際には流れていない
 - 未確認: 旧プリセットの設定での警告バー、走者が話しているときの BUS9〜16 のメーターと流入表示、ミュートグループでの `$mute=2`
 
+### 2026-12-10 v0.2.0 の実機照合
+
+- 対象: v0.2.0 の画面と、同じ WING (FW 2.0) の画面写真を照合
+- センド表 (CH1 の BUS SENDS、BUS1 の MAIN SENDS) はすべて一致 ✅
+- チャンネル設定ビューのゲイン・トリム・フィルタ・ゲート・EQ・コンプ・ミュートは一致 ✅。`/io/in/<grp>/<n>/g` と `vph` は FW 2.0 で読める ✅
+- 食い違い (修正済み):
+  - 極性: 卓が POL を点灯させているのはソース側の `/io/in/<grp>/<n>/pol` で、チャンネルの `in.set.inv` は全部 0 だった。HS と MIC の全ソース (A1〜A6, B1〜B6) が `pol=1`、ほか (A8/B8、GAME の A9〜15/B9〜15、LCL、CRD、AUX) は 0
+  - フェーダー: CH34 CROWD は `fdr` -1.2 / `$fdr` -18.8 (`tags=#D2`、DCA2 の `fdr` -17.6)。`$fdr` は DCA を足した値
+  - ステレオソース: `/io/in/LCL/3/mode` = `ST` (A9 も `ST`)。卓は「LCL 3/4」「A 9/10」と表示する
+
 ---
 
 ## 1. 接続全般 (仕様書 p.14)
@@ -157,18 +167,18 @@ in.set.srcauto=0,altsrc=0,...,.conn.grp=LCL,in=1,...,..flt.lc=0,...,.clink=1,col
 
 ### ストリップ共通 (ch を例に。aux / bus / main / mtx もほぼ同じ)
 
-| パス                      | 型   | 内容                                                                                    |
-| ------------------------- | ---- | --------------------------------------------------------------------------------------- |
-| `/ch/N/name`              | S    | 名前 (16 文字)。名前を付けていなければ空文字 ✅                                         |
-| `/ch/N/$name`             | S    | [RO] ソース連動名 (ch / aux)。**FW 2.0 には無い** (無応答) ✅                           |
-| `/ch/N/col`, `$col`       | I    | 色 1..12 (`$col` はソース連動。**FW 2.0 には無い** ✅)                                  |
-| `/ch/N/mute`              | I    | ストリップ自身のミュートスイッチ 0/1                                                    |
-| `/ch/N/$mute`             | I    | [RO] 実効ミュート 0..2 (ミュートグループ・DCA 込み) ✅。0/1 は実機で確認、2 の意味は ❓ |
-| `/ch/N/$muteovr`          | I    | [RO] 子一覧にある (実機では 0)。意味は ❓                                               |
-| `/ch/N/fdr`               | F    | フェーダー dB (-144..10)                                                                |
-| `/ch/N/$fdr`              | F    | [RO] DCA を反映した実効フェーダー dB ✅                                                 |
-| `/ch/N/tags`              | S    | タグ。`#D1`..`#D16` は DCA 割り当て用に予約                                             |
-| `/ch/N/in/conn/grp`, `in` | S, I | 入力パッチ (ソースのグループと番号。例 `LCL` / `1`)                                     |
+| パス                      | 型   | 内容                                                                                         |
+| ------------------------- | ---- | -------------------------------------------------------------------------------------------- |
+| `/ch/N/name`              | S    | 名前 (16 文字)。名前を付けていなければ空文字 ✅                                              |
+| `/ch/N/$name`             | S    | [RO] ソース連動名 (ch / aux)。**FW 2.0 には無い** (無応答) ✅                                |
+| `/ch/N/col`, `$col`       | I    | 色 1..12 (`$col` はソース連動。**FW 2.0 には無い** ✅)                                       |
+| `/ch/N/mute`              | I    | ストリップ自身のミュートスイッチ 0/1                                                         |
+| `/ch/N/$mute`             | I    | [RO] 実効ミュート 0..2 (ミュートグループ・DCA 込み) ✅。0/1 は実機で確認、2 の意味は ❓      |
+| `/ch/N/$muteovr`          | I    | [RO] 子一覧にある (実機では 0)。意味は ❓                                                    |
+| `/ch/N/fdr`               | F    | フェーダー dB (-144..10)                                                                     |
+| `/ch/N/$fdr`              | F    | [RO] DCA を反映した実効フェーダー dB ✅ (実機: CROWD `fdr` -1.2 + DCA2 -17.6 = `$fdr` -18.8) |
+| `/ch/N/tags`              | S    | タグ。`#D1`..`#D16` は DCA 割り当て用に予約                                                  |
+| `/ch/N/in/conn/grp`, `in` | S, I | 入力パッチ (ソースのグループと番号。例 `LCL` / `1`)                                          |
 
 - **実機 ✅**: 名前は `name` で取れる (例 `HS A1`, `MIC A5`, `GAME A1`)。FW 2.0 には `$name` が無いので、表示に使っているのは `name`
 - **実機 ✅**: 名前を付けていないストリップ (ch37, bus7, bus8, main4, mtx1〜8) の `name` は空文字。wing-routing-monitor の取り込みは空文字を「名前なし」として除外している
@@ -208,7 +218,14 @@ in.set.srcauto=0,altsrc=0,...,.conn.grp=LCL,in=1,...,..flt.lc=0,...,.clink=1,col
 
 ### 物理入出力 (I/O) (p.35〜)
 
-- 入力 (ソース): `/io/in/<grp>/<n>/{name,col,mute,g(gain),vph(phantom),mode(M/ST/M-S),…}`。チャンネル設定ビューで `g` と `vph` を読んでいる 📄 (実機未確認。応答が無ければ画面は「—」)。どのソースかはチャンネルのダンプの `in.conn.grp` / `in.conn.in` (実機 ch1 は `A` / `1`) ✅。`<grp>` は `LCL`, `AUX`, `A`/`B`/`C` (AES50), `SC` (StageConnect), `USB`, `CRD`, `MOD`, `PLAY`, `AES`, `USR`, `OSC`
+- 入力 (ソース): `/io/in/<grp>/<n>/{name,col,mute,g(gain),vph(phantom),pol,mode(M/ST/M-S),…}`。チャンネル設定ビューで `g` `vph` `pol` `mode` を読んでいる
+  - 実機 FW 2.0 の `/io/in/A/1` の子一覧 ✅: `mode g vph mute pol col name icon tags $ha rmt $ract $rdest rcvc $mute`
+  - CRD (SD カード) のソースには `g` `vph` が無い ✅ (`/io/in/CRD/23` の子一覧: `mode mute pol col name icon tags $mute`)。応答が無いので画面は「—」
+  - `g` ✅: `/io/in/A/1/g` → `,sff "43.0" 0.9484536 43.0`
+  - `vph` ✅: `/io/in/A/1/vph` → `,sfi "0" 0 0`、`/io/in/LCL/3/vph` → `,sfi "1" 1 1`
+  - `pol` ✅: `/io/in/A/1/pol` → `,sfi "1" 1 1`。**ソースの極性反転で、チャンネルの `in.set.inv` とは別** (卓のソースタイルでは「P」「POL」と表示)。実際の極性は `pol` XOR `inv`
+  - `mode` ✅: `M` / `ST`。`/io/in/LCL/3/mode` → `,s "ST"`。`ST` のソースは n と n+1 の 2 本で 1 チャンネルになる (卓は「LCL 3/4」と表示)
+    どのソースかはチャンネルのダンプの `in.conn.grp` / `in.conn.in` (実機 ch1 は `A` / `1`) ✅。`<grp>` は `LCL`, `AUX`, `A`/`B`/`C` (AES50), `SC` (StageConnect), `USB`, `CRD`, `MOD`, `PLAY`, `AES`, `USR`, `OSC`
 - 出力パッチ: `/io/out/<grp>/<n>/{grp,in}` — 物理出力 n に何を出すか。`grp` は入力グループに加えて `BUS`, `MAIN`, `MTX`, `SEND`, `MON` を取る
   - 「会場 PA の物理出力にどのバス/メインが出ているか」を確かめたいときはここを読む (未実装)
 - チャンネル側の入力まわりの設定 (実機 FW 2.0 の ch1 ダンプで確認 ✅): `in.set.trim` (トリム dB)、`in.set.inv` (位相)、`flt.lc` `flt.lcf` `flt.hc` `flt.hcf` (ロー / ハイカット。周波数は `100.2` `8k01` のような表示文字列)、`gate.on` `gate.thr`、`eq.on` と各バンドのゲイン `eq.lg` `eq.1g`〜`eq.4g` `eq.hg`、`dyn.on` `dyn.thr` `dyn.ratio` `dyn.gain`、`preins.on` `preins.ins` `postins.on` `postins.ins`
